@@ -176,7 +176,12 @@
         return { ok: false, code: 'RATE_LIMITED', message: 'Coach Cairo rate limit reached. Please wait a moment and try again.' };
       }
       if (!res.ok) {
-        return { ok: false, code: 'API_ERROR', message: `Coach Cairo backend returned HTTP ${res.status}.` };
+        let detail = '';
+        try {
+          const errBody = await res.json();
+          if (errBody && errBody.error) detail = String(errBody.error);
+        } catch (_e) {}
+        return { ok: false, code: 'API_ERROR', message: detail ? `HTTP ${res.status}: ${detail}` : `Coach Cairo backend returned HTTP ${res.status}.` };
       }
       const data = await res.json();
       if (!data || typeof data.reply !== 'string') {

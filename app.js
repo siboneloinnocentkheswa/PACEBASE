@@ -64,7 +64,7 @@
     backendPill.className = 'status-pill ' + (hasBackend ? 'connected' : '');
     const online = navigator.onLine !== false;
     netPill.textContent = online ? 'Online' : 'Offline';
-    netPill.className = 'status-pill ' + (online ? '' : 'offline');
+    netPill.className = 'status-pill ' + (online ? 'connected' : 'offline');
   }
 
   function navigate(view) {

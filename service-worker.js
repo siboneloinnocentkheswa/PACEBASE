@@ -1,5 +1,5 @@
 /* PACEBASE V1.4 — Safe App-Shell Service Worker (excludes heavy video assets) */
-const CACHE_NAME = 'pacebase-shell-v1.4.2';
+const CACHE_NAME = 'pacebase-shell-v1.4.3';
 const SHELL_ASSETS = [
   './',
   './index.html',

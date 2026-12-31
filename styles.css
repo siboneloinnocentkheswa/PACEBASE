@@ -1121,15 +1121,19 @@ textarea {
 }
 
 /* ---------------- V1.4.2: Floating Quick Coach Cairo ---------------- */
+.content {
+  padding-bottom: 132px;
+}
+
 .qc-fab {
   position: fixed;
-  right: 16px;
-  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  right: 12px;
+  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
   z-index: 45;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 11px 16px;
+  gap: 6px;
+  padding: 9px 14px;
   border-radius: 999px;
   border: 1px solid rgba(198, 255, 0, 0.45);
   background: var(--accent);
