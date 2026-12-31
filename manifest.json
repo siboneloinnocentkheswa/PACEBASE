@@ -1,0 +1,11 @@
+{
+  "name": "PACEBASE — Running & Fitness",
+  "short_name": "PACEBASE",
+  "description": "Your run. Your pace. Your journey. Intelligent coaching powered by K-Intelligence. A K-Apps Studio product.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0c0e10",
+  "theme_color": "#0c0e10",
+  "orientation": "portrait-primary",
+  "icons": []
+}

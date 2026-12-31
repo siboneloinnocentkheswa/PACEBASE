@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0c0e10" />
+  <meta name="description" content="PACEBASE — Your run. Your pace. Your journey. Intelligent coaching powered by K-Intelligence. A K-Apps Studio product." />
+  <title>PACEBASE — Your run. Your pace. Your journey.</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Desktop Sidebar -->
+    <aside class="sidebar" aria-label="Primary Navigation">
+      <div class="brand">
+        <div class="brand-mark">PB</div>
+        <div class="brand-text">
+          <strong>PACEBASE</strong>
+          <span>by K-Apps Studio</span>
+        </div>
+      </div>
+      <nav class="side-nav" id="sideNav">
+        <button data-nav="home" class="active"><span>⌂</span> Home</button>
+        <button data-nav="training"><span>◷</span> Training</button>
+        <button data-nav="races"><span>◎</span> Races</button>
+        <button data-nav="activity"><span>▲</span> My Runs</button>
+        <button data-nav="coach"><span>✦</span> Coach Cairo</button>
+        <button data-nav="settings"><span>⚙</span> Settings</button>
+      </nav>
+      <div class="sidebar-footer">
+        Coach Cairo powered by K-Intelligence.<br />
+        V1 • Local-First • No GPS Required
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="brand-mark brand-mark-mobile" style="width:28px;height:28px;font-size:12px;">PB</div>
+          <h1 class="topbar-title" id="topbarTitle">Home</h1>
+        </div>
+        <div class="row" style="gap:6px;">
+          <span class="status-pill" id="backendStatusPill">Local Mode</span>
+          <span class="status-pill" id="networkStatusPill">Online</span>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- HOME -->
+        <section class="view active" id="view-home"></section>
+
+        <!-- TRAINING -->
+        <section class="view" id="view-training"></section>
+
+        <!-- RACES -->
+        <section class="view" id="view-races"></section>
+
+        <!-- ACTIVITY / MY RUNS -->
+        <section class="view" id="view-activity"></section>
+
+        <!-- COACH CAIRO -->
+        <section class="view" id="view-coach"></section>
+
+        <!-- SETTINGS -->
+        <section class="view" id="view-settings"></section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="bottom-nav" id="bottomNav" aria-label="Mobile Navigation">
+    <button data-nav="home" class="active"><span class="ico">⌂</span><span>Home</span></button>
+    <button data-nav="training"><span class="ico">◷</span><span>Plan</span></button>
+    <button data-nav="races"><span class="ico">◎</span><span>Races</span></button>
+    <button data-nav="activity"><span class="ico">▲</span><span>Runs</span></button>
+    <button data-nav="coach"><span class="ico">✦</span><span>Coach</span></button>
+    <button data-nav="settings"><span class="ico">⚙</span><span>Settings</span></button>
+  </nav>
+
+  <!-- Progressive Onboarding Overlay -->
+  <div class="onboarding" id="onboardingOverlay" role="dialog" aria-modal="true" aria-labelledby="onbTitle">
+    <div class="onboarding-card">
+      <div class="brand" style="padding-left:0;">
+        <div class="brand-mark">PB</div>
+        <div class="brand-text">
+          <strong>PACEBASE</strong>
+          <span>Your run. Your pace. Your journey.</span>
+        </div>
+      </div>
+      <div id="onboardingBody"></div>
+    </div>
+  </div>
+
+  <!-- Reusable Modal -->
+  <div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true">
+    <div class="modal" id="modalContent"></div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./storage.js"></script>
+  <script src="./training-engine.js"></script>
+  <script src="./analytics.js"></script>
+  <script src="./exercise-library.js"></script>
+  <script src="./race-client.js"></script>
+  <script src="./coach-client.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
