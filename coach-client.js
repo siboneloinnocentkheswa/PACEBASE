@@ -1,7 +1,8 @@
-/* PACEBASE V1 — Coach Cairo Client (Powered by K-Intelligence)
+/* PACEBASE V1.3 — Coach Cairo Client (Powered by K-Intelligence)
  * Builds minimal user-authorised context payloads only.
- * Never fabricates live AI responses when backend is disconnected.
- * Includes local urgent medical red-flag safety screening.
+ * STRICT PRIVACY GATE: The existing `shareRecentRuns` toggle governs ALL
+ * run-derived information (recent runs, weekly/monthly/yearly totals,
+ * period comparisons, and run-derived PRs).
  */
 (function (root) {
   const RED_FLAG_PATTERNS = [
@@ -16,15 +17,35 @@
   function detectUrgentRedFlag(text) {
     const s = String(text || '');
     if (RED_FLAG_PATTERNS.some((re) => re.test(s))) return true;
-    // Joint redness/heat paired with fever in any word order
     if (/\bfever\b/i.test(s) && /\b(hot|red|warm|swollen)\b/i.test(s) && /\bknee|joint\b/i.test(s)) return true;
     return false;
   }
 
-  function buildAuthorisedContext(state, summary, prs) {
+  function compactPeriod(p, unit) {
+    if (!p) return null;
+    return {
+      period: p.period,
+      startDate: p.startDate,
+      endDate: p.endDate,
+      calendarEnd: p.calendarEnd,
+      isPartial: p.isPartial,
+      unit,
+      totalDistance: unit === 'mi' ? Math.round(p.totalKm * 0.621371 * 100) / 100 : p.totalKm,
+      totalKm: p.totalKm,
+      totalDurationSec: p.totalDurationSec,
+      runCount: p.runCount,
+      avgPaceSecPerKm: p.avgPaceSecPerKm ? Math.round(p.avgPaceSecPerKm) : null,
+      longestRunKm: p.longestRunKm,
+      comparison: p.comparison
+    };
+  }
+
+  function buildAuthorisedContext(state, summary, prs, periodSummaries) {
     const perms = (state.settings && state.settings.aiContextPermissions) || {};
+    const unit = (state.settings && state.settings.units) || 'km';
     const ctx = {
       timezone: state.profile.timezone || 'UTC',
+      units: unit,
       isMinor: Boolean(state.profile.isMinor),
       sharedFields: []
     };
@@ -49,13 +70,28 @@
       }
       ctx.sharedFields.push('goal_and_plan');
     }
-    if (perms.shareRecentRuns && summary) {
-      ctx.recentSummary = {
-        runCount: summary.runCount,
-        weeklyKm: summary.weeklyKm,
-        monthlyKm: summary.monthlyKm,
-        avgPaceSecPerKm: summary.avgPaceSecPerKm
-      };
+
+    // Strict privacy gate: ALL run-derived data requires shareRecentRuns === true
+    if (perms.shareRecentRuns === true) {
+      if (summary) {
+        ctx.recentSummary = {
+          runCount: summary.runCount,
+          weeklyKm: summary.weeklyKm,
+          monthlyKm: summary.monthlyKm,
+          yearlyKm: summary.yearlyKm,
+          avgPaceSecPerKm: summary.avgPaceSecPerKm ? Math.round(summary.avgPaceSecPerKm) : null
+        };
+      }
+      if (periodSummaries) {
+        ctx.periodSummaries = {
+          asOfDate: periodSummaries.asOfDate,
+          timezone: periodSummaries.timezone,
+          unit,
+          week: compactPeriod(periodSummaries.week, unit),
+          month: compactPeriod(periodSummaries.month, unit),
+          year: compactPeriod(periodSummaries.year, unit)
+        };
+      }
       ctx.recentRuns = (state.runs || []).slice(0, 5).map((r) => ({
         date: r.date,
         distanceKm: r.distanceKm,
@@ -63,14 +99,18 @@
         runType: r.runType,
         source: 'manual'
       }));
-      ctx.sharedFields.push('recent_runs');
+      ctx.sharedFields.push('recent_runs_and_summaries');
+
+      if (perms.sharePersonalRecords && Array.isArray(prs)) {
+        ctx.personalRecords = prs
+          .filter((p) => p.hasRecord)
+          .map((p) => ({ label: p.label, timeSec: p.timeSec, date: p.date, basis: p.basis }));
+        ctx.sharedFields.push('personal_records');
+      }
+    } else {
+      ctx.runHistoryAccess = 'disabled_by_user';
     }
-    if (perms.sharePersonalRecords && Array.isArray(prs)) {
-      ctx.personalRecords = prs
-        .filter((p) => p.hasRecord)
-        .map((p) => ({ label: p.label, timeSec: p.timeSec, date: p.date, basis: p.basis }));
-      ctx.sharedFields.push('personal_records');
-    }
+
     if (perms.shareFatigue && state.fatigueCheckins && state.fatigueCheckins.length > 0) {
       ctx.latestFatigue = state.fatigueCheckins[0];
       ctx.sharedFields.push('fatigue');
@@ -97,7 +137,7 @@
       return {
         ok: false,
         code: 'BACKEND_NOT_CONNECTED',
-        message: 'Coach Cairo live AI is not connected yet. Add your pacebase-api Cloudflare Worker URL in Profile → Settings to enable live responses. Your authorised context preview is ready below — no mock AI replies are substituted.'
+        message: 'Coach Cairo live AI is not connected yet. Add your pacebase-api Cloudflare Worker URL in Profile → Settings to enable live responses. Your authorised context preview is ready above — no mock AI replies are substituted.'
       };
     }
 

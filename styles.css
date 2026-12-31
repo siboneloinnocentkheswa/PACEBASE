@@ -21,11 +21,10 @@
   --ok-dim: rgba(34, 197, 94, 0.14);
   --radius-sm: 10px;
   --radius: 14px;
-  --radius-lg: 20px;
-  --nav-h: 66px;
+  --radius-lg: 18px;
+  --nav-h: 62px;
   --sidebar-w: 240px;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", system-ui, sans-serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 *, *::before, *::after {
@@ -38,22 +37,14 @@ html, body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
-  font-size: 15px;
-  line-height: 1.45;
+  font-size: 14.5px;
+  line-height: 1.4;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
 }
 
 .tabular {
   font-variant-numeric: tabular-nums;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
 }
 
 /* App Shell */
@@ -91,7 +82,7 @@ html, body {
   background: var(--accent);
   color: var(--accent-ink);
   font-weight: 900;
-  font-size: 15px;
+  font-size: 14px;
   display: grid;
   place-items: center;
   letter-spacing: -0.04em;
@@ -158,19 +149,19 @@ html, body {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding-bottom: calc(var(--nav-h) + 20px);
+  padding-bottom: calc(var(--nav-h) + 14px);
 }
 
 .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 14px 16px 10px;
+  gap: 8px;
+  padding: 10px 14px;
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgba(12, 14, 16, 0.92);
+  background: rgba(12, 14, 16, 0.94);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -178,12 +169,12 @@ html, body {
 .topbar-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
 .topbar-title {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
   margin: 0;
   white-space: nowrap;
@@ -192,9 +183,9 @@ html, body {
 }
 
 .status-pill {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  padding: 4px 9px;
+  padding: 3px 8px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg-card);
@@ -215,7 +206,7 @@ html, body {
 }
 
 .content {
-  padding: 16px;
+  padding: 12px;
   max-width: 1080px;
   width: 100%;
   margin: 0 auto;
@@ -250,18 +241,18 @@ html, body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   border: none;
   background: transparent;
   color: var(--text-dim);
   font-size: 10px;
   font-weight: 600;
-  padding: 6px 2px;
+  padding: 5px 2px;
   cursor: pointer;
 }
 
 .bottom-nav button .ico {
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1;
 }
 
@@ -269,10 +260,16 @@ html, body {
   color: var(--accent);
 }
 
-/* Cards & Grid */
+/* Bento Grids */
 .grid {
   display: grid;
-  gap: 12px;
+  gap: 10px;
+}
+
+.bento-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .grid-2 {
@@ -287,50 +284,58 @@ html, body {
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius);
-  padding: 16px;
+  padding: 13px;
   min-width: 0;
 }
 
+.card-compact {
+  padding: 11px 12px;
+}
+
 .card-accent {
-  border-color: rgba(198, 255, 0, 0.35);
-  background: linear-gradient(180deg, rgba(198, 255, 0, 0.06), var(--bg-card) 55%);
+  border-color: rgba(198, 255, 0, 0.34);
+  background: linear-gradient(155deg, rgba(198, 255, 0, 0.08), var(--bg-card) 62%);
 }
 
 .card-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 
 .card-label {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-dim);
-  margin: 0 0 4px;
+  margin: 0 0 3px;
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   margin: 0;
 }
 
 .kpi {
-  font-size: 28px;
+  font-size: 23px;
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 
+.kpi-lg {
+  font-size: 26px;
+}
+
 .kpi-sub {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-muted);
-  margin-top: 4px;
+  margin-top: 3px;
 }
 
 .muted {
@@ -348,13 +353,13 @@ html, body {
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
 }
 
 .row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
 }
 
@@ -362,8 +367,56 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
+}
+
+/* Home Hero Compact */
+.home-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px;
+}
+
+.hero-greeting {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 2px 0 6px;
+  line-height: 1.2;
+}
+
+.ring-wrap {
+  width: 58px;
+  height: 58px;
+  flex-shrink: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.ring-wrap svg {
+  width: 58px;
+  height: 58px;
+  transform: rotate(-90deg);
+}
+
+.ring-center {
+  position: absolute;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Quick Actions Row */
+.action-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 /* Badges */
@@ -371,9 +424,9 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
+  padding: 2.5px 7.5px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   border: 1px solid var(--border);
   background: var(--bg-elev);
@@ -400,7 +453,7 @@ html, body {
 
 .badge.danger {
   background: var(--danger-dim);
-  color: var(--danger);
+  color: #fca5a5;
   border-color: rgba(239, 68, 68, 0.35);
 }
 
@@ -415,26 +468,21 @@ html, body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 10px 15px;
+  gap: 5px;
+  padding: 9px 13px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--bg-elev);
   color: var(--text);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+  transition: background 0.15s, border-color 0.15s;
 }
 
 .btn:hover {
   background: var(--bg-card-hover);
   border-color: #3a424d;
-}
-
-.btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 
 .btn-primary {
@@ -455,8 +503,8 @@ html, body {
 }
 
 .btn-sm {
-  padding: 7px 11px;
-  font-size: 12px;
+  padding: 6px 10px;
+  font-size: 11.5px;
 }
 
 .btn-block {
@@ -467,11 +515,11 @@ html, body {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .field label {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--text-muted);
 }
@@ -483,7 +531,7 @@ input[type="url"],
 select,
 textarea {
   width: 100%;
-  padding: 10px 12px;
+  padding: 9px 11px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--bg-elev);
@@ -501,28 +549,28 @@ textarea:focus {
 
 textarea {
   resize: vertical;
-  min-height: 76px;
+  min-height: 70px;
 }
 
 .form-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 10px;
+  gap: 9px;
 }
 
 .chip-group {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 6px;
 }
 
 .chip {
-  padding: 7px 12px;
+  padding: 6px 11px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg-elev);
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -535,7 +583,7 @@ textarea {
 
 /* Progress bar */
 .progress {
-  height: 8px;
+  height: 6px;
   background: var(--bg-elev);
   border-radius: 999px;
   overflow: hidden;
@@ -550,27 +598,19 @@ textarea {
   transition: width 0.25s ease;
 }
 
-/* Greeting Hero */
-.hero-greeting {
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  margin: 0 0 4px;
-}
-
 .section-title {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
-  margin: 18px 0 10px;
+  margin: 14px 0 8px;
 }
 
-/* Notice Banners */
+/* Notices */
 .notice {
-  padding: 12px 14px;
+  padding: 10px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--bg-elev);
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--text-muted);
 }
 
@@ -598,13 +638,13 @@ textarea {
   color: #bbf7d0;
 }
 
-/* Session & Run Lists */
+/* Lists */
 .list-item {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
-  padding: 12px;
+  gap: 8px;
+  padding: 10px 11px;
   border-radius: var(--radius-sm);
   background: var(--bg-elev);
   border: 1px solid var(--border-subtle);
@@ -615,45 +655,147 @@ textarea {
 }
 
 .list-item.rest {
-  opacity: 0.85;
+  opacity: 0.82;
 }
 
-/* Exercise Player */
+/* ===================================================
+ * ARTICULATED HUMAN-FIGURE EXERCISE ANIMATIONS
+ * Each exercise has distinct biomechanical keyframes
+ * =================================================== */
 .demo-stage {
   position: relative;
   border-radius: var(--radius);
-  background: #101317;
+  background: radial-gradient(circle at 50% 35%, #1d232b, #0e1115 72%);
   border: 1px solid var(--border);
-  padding: 16px;
+  padding: 14px 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   text-align: center;
 }
 
 .figure-svg {
-  width: 140px;
-  height: 150px;
+  width: 220px;
+  height: 175px;
+  overflow: visible;
 }
 
-@keyframes squatBob {
+.anim-paused * {
+  animation-play-state: paused !important;
+}
+
+/* Muscle highlight pulse */
+@keyframes musclePulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+.anim-running .muscle-hi {
+  animation: musclePulse 1.4s ease-in-out infinite;
+}
+
+/* 1. SQUAT: hips drop back, knees bend forward, arms counterbalance */
+@keyframes sqPelvis {
+  0%, 100% { transform: translate(0px, 0px); }
+  45%, 55% { transform: translate(-18px, 34px); }
+}
+@keyframes sqTorso {
+  0%, 100% { transform: rotate(6deg); }
+  45%, 55% { transform: rotate(34deg); }
+}
+@keyframes sqArm {
+  0%, 100% { transform: rotate(12deg); }
+  45%, 55% { transform: rotate(-72deg); }
+}
+@keyframes sqThigh {
+  0%, 100% { transform: rotate(2deg); }
+  45%, 55% { transform: rotate(-76deg); }
+}
+@keyframes sqShin {
+  0%, 100% { transform: rotate(0deg); }
+  45%, 55% { transform: rotate(18deg); }
+}
+.ex-squat.anim-running .pelvis-g { animation: sqPelvis 2.8s ease-in-out infinite; }
+.ex-squat.anim-running .torso-g { transform-origin: 0px 0px; animation: sqTorso 2.8s ease-in-out infinite; }
+.ex-squat.anim-running .arm-g { transform-origin: 0px -40px; animation: sqArm 2.8s ease-in-out infinite; }
+.ex-squat.anim-running .thigh-g { transform-origin: 0px 0px; animation: sqThigh 2.8s ease-in-out infinite; }
+.ex-squat.anim-running .shin-g { transform-origin: 0px 34px; animation: sqShin 2.8s ease-in-out infinite; }
+
+/* 2. REVERSE LUNGE: front knee bends, back leg steps back & drops */
+@keyframes lgPelvis {
+  0%, 100% { transform: translate(0px, 0px); }
+  45%, 55% { transform: translate(0px, 24px); }
+}
+@keyframes lgFrontThigh {
+  0%, 100% { transform: rotate(0deg); }
+  45%, 55% { transform: rotate(-58deg); }
+}
+@keyframes lgFrontShin {
+  0%, 100% { transform: rotate(0deg); }
+  45%, 55% { transform: rotate(56deg); }
+}
+@keyframes lgBackThigh {
+  0%, 100% { transform: rotate(0deg); }
+  45%, 55% { transform: rotate(24deg); }
+}
+@keyframes lgBackShin {
+  0%, 100% { transform: rotate(0deg); }
+  45%, 55% { transform: rotate(58deg); }
+}
+.ex-lunge.anim-running .pelvis-g { animation: lgPelvis 2.8s ease-in-out infinite; }
+.ex-lunge.anim-running .f-thigh { transform-origin: 0px 0px; animation: lgFrontThigh 2.8s ease-in-out infinite; }
+.ex-lunge.anim-running .f-shin { transform-origin: 0px 34px; animation: lgFrontShin 2.8s ease-in-out infinite; }
+.ex-lunge.anim-running .b-thigh { transform-origin: 0px 0px; animation: lgBackThigh 2.8s ease-in-out infinite; }
+.ex-lunge.anim-running .b-shin { transform-origin: 0px 34px; animation: lgBackShin 2.8s ease-in-out infinite; }
+
+/* 3. CALF RAISE: whole body lifts onto forefoot, heels rise */
+@keyframes crLift {
   0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(18px); }
+  40%, 58% { transform: translateY(-16px); }
 }
+@keyframes crAnkle {
+  0%, 100% { transform: rotate(0deg); }
+  40%, 58% { transform: rotate(-22deg); }
+}
+.ex-calf.anim-running .cr-body { transform-origin: 105px 146px; animation: crLift 2.4s ease-in-out infinite; }
+.ex-calf.anim-running .cr-foot { transform-origin: 102px 146px; animation: crAnkle 2.4s ease-in-out infinite; }
 
-.anim-running .anim-body {
-  animation: squatBob 2.6s ease-in-out infinite;
-  transform-origin: center;
+/* 4. GLUTE BRIDGE: lying on back, hips press straight up */
+@keyframes gbHips {
+  0%, 100% { transform: rotate(0deg); }
+  45%, 58% { transform: rotate(-22deg); }
 }
+@keyframes gbThigh {
+  0%, 100% { transform: rotate(0deg); }
+  45%, 58% { transform: rotate(18deg); }
+}
+.ex-bridge.anim-running .gb-torso { transform-origin: 54px 134px; animation: gbHips 2.6s ease-in-out infinite; }
+.ex-bridge.anim-running .gb-thigh { transform-origin: 104px 134px; animation: gbThigh 2.6s ease-in-out infinite; }
 
-.anim-paused .anim-body {
-  animation-play-state: paused;
+/* 5. FOREARM PLANK: steady horizontal body + subtle breathing */
+@keyframes plankBreath {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2.5px); }
 }
+.ex-plank.anim-running .plank-body { animation: plankBreath 3.0s ease-in-out infinite; }
+
+/* 6. HIP FLEXOR MOBILITY: half-kneeling gentle forward glide */
+@keyframes hfGlide {
+  0%, 100% { transform: translateX(0px); }
+  45%, 60% { transform: translateX(13px); }
+}
+.ex-hip.anim-running .hf-upper { animation: hfGlide 3.2s ease-in-out infinite; }
+
+/* 7. ANKLE MOBILITY: heel grounded, knee glides toward wall */
+@keyframes ankGlide {
+  0%, 100% { transform: rotate(0deg); }
+  45%, 60% { transform: rotate(18deg); }
+}
+.ex-ankle.anim-running .ank-shin { transform-origin: 108px 146px; animation: ankGlide 2.8s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .anim-running .anim-body {
-    animation: none;
+  .anim-running * {
+    animation: none !important;
   }
 }
 
@@ -673,16 +815,16 @@ textarea {
 .chat-log {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   max-height: 52vh;
   overflow-y: auto;
   padding: 4px 2px;
 }
 
 .bubble {
-  padding: 11px 13px;
-  border-radius: 14px;
-  font-size: 14px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  font-size: 13.5px;
   max-width: 90%;
   white-space: pre-wrap;
   word-wrap: break-word;
@@ -692,14 +834,12 @@ textarea {
   align-self: flex-end;
   background: var(--accent-dim);
   border: 1px solid rgba(198, 255, 0, 0.3);
-  color: var(--text);
 }
 
 .bubble.coach {
   align-self: flex-start;
   background: var(--bg-elev);
   border: 1px solid var(--border);
-  color: var(--text);
 }
 
 .bubble.system {
@@ -711,14 +851,14 @@ textarea {
   border: 1px dashed var(--border);
 }
 
-/* Onboarding Overlay */
+/* Onboarding */
 .onboarding {
   position: fixed;
   inset: 0;
   z-index: 80;
   background: var(--bg);
   overflow-y: auto;
-  padding: 24px 16px 40px;
+  padding: 20px 14px 36px;
   display: none;
 }
 
@@ -730,24 +870,23 @@ textarea {
 
 .onboarding-card {
   width: 100%;
-  max-width: 480px;
+  max-width: 460px;
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 24px 20px;
-  margin-top: 10px;
+  padding: 20px 18px;
 }
 
 /* Modal */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.72);
+  background: rgba(0, 0, 0, 0.76);
   z-index: 90;
   display: none;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: 12px;
 }
 
 .modal-backdrop.active {
@@ -756,26 +895,26 @@ textarea {
 
 .modal {
   width: 100%;
-  max-width: 520px;
-  max-height: 90vh;
+  max-width: 500px;
+  max-height: 92vh;
   overflow-y: auto;
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 20px;
+  padding: 16px;
 }
 
 /* Toast */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--nav-h) + 14px);
+  bottom: calc(var(--nav-h) + 12px);
   transform: translateX(-50%);
   background: var(--text);
   color: var(--bg);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
-  padding: 9px 16px;
+  padding: 8px 15px;
   border-radius: 999px;
   z-index: 120;
   opacity: 0;
@@ -794,8 +933,8 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0;
+  gap: 10px;
+  padding: 9px 0;
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -804,13 +943,13 @@ textarea {
 }
 
 .toggle-row input[type="checkbox"] {
-  width: 20px;
-  height: 20px;
+  width: 19px;
+  height: 19px;
   accent-color: var(--accent);
   cursor: pointer;
 }
 
-/* Responsive Desktop */
+/* Responsive */
 @media (min-width: 600px) {
   .grid-2 {
     grid-template-columns: repeat(2, 1fr);
@@ -837,9 +976,143 @@ textarea {
     grid-template-columns: repeat(3, 1fr);
   }
   .content {
-    padding: 24px 28px;
+    padding: 22px 26px;
   }
   .toast {
     bottom: 22px;
+  }
+}
+
+/* V1.2 Upgrades: Heatmap, Run-Type Breakdown, Phase Pill, Speed Toggle */
+.heatmap-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: 8px;
+}
+
+.hm-col {
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  gap: 3px;
+}
+
+.hm-cell {
+  aspect-ratio: 1;
+  border-radius: 3px;
+  background: #1f252d;
+  border: 1px solid #262d36;
+}
+
+.hm-cell.l1 { background: rgba(198, 255, 0, 0.25); border-color: rgba(198, 255, 0, 0.35); }
+.hm-cell.l2 { background: rgba(198, 255, 0, 0.50); border-color: rgba(198, 255, 0, 0.55); }
+.hm-cell.l3 { background: rgba(198, 255, 0, 0.78); border-color: rgba(198, 255, 0, 0.85); }
+.hm-cell.l4 { background: #c6ff00; border-color: #c6ff00; }
+
+.dist-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #1f252d;
+  margin: 8px 0;
+}
+
+.dist-bar > span {
+  display: block;
+  height: 100%;
+}
+
+.phase-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--accent-dim);
+  border: 1px solid rgba(198, 255, 0, 0.35);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.demo-stage.speed-slow * {
+  animation-duration: 4.2s !important;
+}
+
+.share-preview-img {
+  width: 100%;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  display: block;
+}
+
+/* V1.3: Week | Month | Year Segmented Switcher & Period Summary */
+.seg-control {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.seg-control button {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.16s, color 0.16s;
+}
+
+.seg-control button.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.period-sentence {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  margin: 8px 0 6px;
+  line-height: 1.38;
+}
+
+.period-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.period-stat {
+  background: var(--bg-elev);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.period-stat .ps-val {
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.period-stat .ps-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+@media (min-width: 600px) {
+  .period-metrics.cols-5 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }

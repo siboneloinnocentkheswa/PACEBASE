@@ -1,5 +1,7 @@
-/* PACEBASE V1 — Main Application Controller
+/* PACEBASE V1.3 — Main Application Controller
  * K-Apps Studio | Coach Cairo powered by K-Intelligence
+ * V1.3 adds Week | Month | Year running summaries across Home, My Runs,
+ * and Coach Cairo's authorised context (preserving all V1.2 features).
  */
 (function () {
   let state = PaceStorage.load();
@@ -9,10 +11,14 @@
   let lastRaceQuery = '';
   let lastRaceFilters = { location: '', country: 'ZA', distance: 'all', dateFrom: '', dateTo: '' };
   let exerciseCategoryFilter = 'all';
+  let selectedPeriod = 'month'; // 'week' | 'month' | 'year'
 
   // Exercise player state
   let activeExerciseId = null;
   let playerPlaying = true;
+  let playerSpeed = 'normal'; // normal | slow
+  let phaseIndex = 0;
+  let phaseInterval = null;
   let restRemaining = 0;
   let restInterval = null;
 
@@ -57,10 +63,8 @@
     const backendPill = document.getElementById('backendStatusPill');
     const netPill = document.getElementById('networkStatusPill');
     const hasBackend = Boolean((state.settings.backendUrl || '').trim());
-
-    backendPill.textContent = hasBackend ? 'API Configured' : 'Local Mode';
+    backendPill.textContent = hasBackend ? 'API Set' : 'Local Mode';
     backendPill.className = 'status-pill ' + (hasBackend ? 'connected' : '');
-
     const online = navigator.onLine !== false;
     netPill.textContent = online ? 'Online' : 'Offline';
     netPill.className = 'status-pill ' + (online ? '' : 'offline');
@@ -79,22 +83,20 @@
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
+  function stopExerciseTimers() {
+    if (restInterval) { clearInterval(restInterval); restInterval = null; }
+    if (phaseInterval) { clearInterval(phaseInterval); phaseInterval = null; }
+  }
+
   function openModal(html) {
     document.getElementById('modalContent').innerHTML = html;
     document.getElementById('modalBackdrop').classList.add('active');
   }
 
   function closeModal() {
-    stopRestTimer();
+    stopExerciseTimers();
     document.getElementById('modalBackdrop').classList.remove('active');
     document.getElementById('modalContent').innerHTML = '';
-  }
-
-  function stopRestTimer() {
-    if (restInterval) {
-      clearInterval(restInterval);
-      restInterval = null;
-    }
   }
 
   function renderCurrentView() {
@@ -104,6 +106,44 @@
     if (currentView === 'activity') renderActivity();
     if (currentView === 'coach') renderCoach();
     if (currentView === 'settings') renderSettings();
+  }
+
+  function renderPeriodSwitcherHtml(idPrefix) {
+    const opts = [
+      { k: 'week', l: 'Week' },
+      { k: 'month', l: 'Month' },
+      { k: 'year', l: 'Year' }
+    ];
+    return `<div class="seg-control" role="tablist" aria-label="Running summary period" id="${esc(idPrefix)}-seg">${opts
+      .map((o) => `<button type="button" role="tab" aria-selected="${selectedPeriod === o.k}" class="${selectedPeriod === o.k ? 'active' : ''}" data-period="${o.k}">${o.l}</button>`)
+      .join('')}</div>`;
+  }
+
+  function bindPeriodSwitcher(container, onChange) {
+    container.querySelectorAll('[data-period]').forEach((btn) => {
+      btn.onclick = () => {
+        const next = btn.getAttribute('data-period');
+        if (next && next !== selectedPeriod) {
+          selectedPeriod = next;
+          onChange();
+        }
+      };
+    });
+  }
+
+  function renderHeatmapHtml(runs, unit) {
+    const cells = PaceAnalytics.computeHeatmap(runs, 12, new Date(), state.profile.timezone);
+    const cols = [];
+    for (let w = 0; w < 12; w++) {
+      const slice = cells.slice(w * 7, w * 7 + 7);
+      cols.push(
+        `<div class="hm-col">${slice.map((c) => {
+          const title = c.km > 0 ? `${c.date}: ${PaceAnalytics.formatDistance(c.km, unit)} (manual)` : `${c.date}: No run logged`;
+          return `<div class="hm-cell ${c.level > 0 ? 'l' + c.level : ''}" title="${esc(title)}"></div>`;
+        }).join('')}</div>`
+      );
+    }
+    return `<div class="heatmap-grid" aria-label="12-week running consistency heatmap">${cols.join('')}</div>`;
   }
 
   // ---------------- ONBOARDING ----------------
@@ -121,19 +161,16 @@
     const p = state.profile;
     if (onbStep === 1) {
       body.innerHTML = `
-        <h2 id="onbTitle" style="margin:0 0 8px;font-size:21px;">Welcome to PACEBASE</h2>
-        <p class="muted small" style="margin:0 0 18px;">A coach, not a commander. Only your name is required to get started — everything else is optional and can be added later.</p>
+        <h2 id="onbTitle" style="margin:0 0 6px;font-size:20px;">Welcome to PACEBASE</h2>
+        <p class="muted small" style="margin:0 0 14px;">A coach, not a commander. Only your name is required — everything else is optional.</p>
         <div class="stack">
           <div class="field">
             <label for="onbName">Your name *</label>
-            <input id="onbName" type="text" placeholder="e.g. John" value="${esc(p.name)}" autocomplete="given-name" />
+            <input id="onbName" type="text" placeholder="Enter your first name" value="${esc(p.name)}" autocomplete="given-name" />
           </div>
-          <div class="field">
-            <label>Local timezone (detected automatically)</label>
-            <div class="notice small">${esc(p.timezone)} — greetings adapt to your local time of day.</div>
-          </div>
+          <div class="notice small">Greetings adapt automatically to your local time of day.</div>
           <button class="btn btn-primary btn-block" id="onbNext1">Continue</button>
-          <button class="btn btn-block" id="onbQuickStart">Skip optional questions & start</button>
+          <button class="btn btn-block" id="onbQuickStart">Skip optional questions &amp; start</button>
         </div>
       `;
       document.getElementById('onbNext1').onclick = () => {
@@ -159,16 +196,16 @@
         { k: 'flexible', l: 'Flexible' }
       ];
       body.innerHTML = `
-        <h2 id="onbTitle" style="margin:0 0 6px;font-size:20px;">Optional preferences</h2>
-        <p class="muted small" style="margin:0 0 14px;">Skip anything you're unsure about — you can adjust every setting anytime.</p>
+        <h2 id="onbTitle" style="margin:0 0 4px;font-size:19px;">Optional preferences</h2>
+        <p class="muted small" style="margin:0 0 12px;">Skip anything you're unsure about — adjust anytime.</p>
         <div class="stack">
           <div class="field">
             <label for="onbExp">Running experience</label>
             <select id="onbExp">
               <option value="" ${!p.experience ? 'selected' : ''}>Skip for now</option>
-              <option value="beginner" ${p.experience === 'beginner' ? 'selected' : ''}>Beginner (new to running)</option>
-              <option value="casual" ${p.experience === 'casual' ? 'selected' : ''}>Casual (run occasionally)</option>
-              <option value="regular" ${p.experience === 'regular' ? 'selected' : ''}>Regular (consistent weekly runs)</option>
+              <option value="beginner" ${p.experience === 'beginner' ? 'selected' : ''}>Beginner</option>
+              <option value="casual" ${p.experience === 'casual' ? 'selected' : ''}>Casual</option>
+              <option value="regular" ${p.experience === 'regular' ? 'selected' : ''}>Regular</option>
               <option value="experienced" ${p.experience === 'experienced' ? 'selected' : ''}>Experienced / competitive</option>
             </select>
           </div>
@@ -176,8 +213,8 @@
             <label for="onbMode">Training focus</label>
             <select id="onbMode">
               <option value="running_only" ${p.planMode === 'running_only' ? 'selected' : ''}>Running only</option>
-              <option value="running_plus_strength" ${p.planMode === 'running_plus_strength' ? 'selected' : ''}>Running + optional strength & mobility</option>
-              <option value="exercise_only" ${p.planMode === 'exercise_only' ? 'selected' : ''}>Exercise & mobility only</option>
+              <option value="running_plus_strength" ${p.planMode === 'running_plus_strength' ? 'selected' : ''}>Running + optional strength &amp; mobility</option>
+              <option value="exercise_only" ${p.planMode === 'exercise_only' ? 'selected' : ''}>Exercise &amp; mobility only</option>
             </select>
           </div>
           <div class="form-grid">
@@ -200,27 +237,26 @@
           </div>
           <div class="field">
             <label>Available days (optional)</label>
-            <div class="chip-group" id="onbDays">
+            <div class="chip-group">
               ${days.map((d) => `<button type="button" class="chip ${p.availableDays.includes(d) ? 'active' : ''}" data-day="${d}">${d}</button>`).join('')}
             </div>
           </div>
           <div class="field">
             <label>Preferred training times</label>
-            <div class="chip-group" id="onbTimes">
+            <div class="chip-group">
               ${times.map((t) => `<button type="button" class="chip ${p.preferredTimes.includes(t.k) ? 'active' : ''}" data-time="${t.k}">${t.l}</button>`).join('')}
             </div>
           </div>
-          <div class="row-between" style="margin-top:6px;">
+          <div class="row-between" style="margin-top:4px;">
             <button class="btn" id="onbBack">Back</button>
-            <button class="btn btn-primary" id="onbFinish">Create my dashboard</button>
+            <button class="btn btn-primary" id="onbFinish">Create dashboard</button>
           </div>
         </div>
       `;
       body.querySelectorAll('[data-day]').forEach((btn) => {
         btn.onclick = () => {
           btn.classList.toggle('active');
-          const active = [...body.querySelectorAll('[data-day].active')].map((b) => b.getAttribute('data-day'));
-          state.profile.availableDays = active;
+          state.profile.availableDays = [...body.querySelectorAll('[data-day].active')].map((b) => b.getAttribute('data-day'));
         };
       });
       body.querySelectorAll('[data-time]').forEach((btn) => {
@@ -254,9 +290,15 @@
   function renderHome() {
     const el = document.getElementById('view-home');
     const unit = state.settings.units || 'km';
-    const summary = PaceAnalytics.computeSummary(state.runs);
+    const now = new Date();
+    const tz = state.profile.timezone;
+    const summary = PaceAnalytics.computeSummary(state.runs, now, tz);
+    const periods = PaceAnalytics.computePeriodSummaries(state.runs, now, tz);
+    const activePeriod = periods[selectedPeriod] || periods.month;
+    const periodSentence = PaceAnalytics.formatPeriodSummarySentence(activePeriod, unit);
+    const periodComparison = PaceAnalytics.formatComparisonText(activePeriod, unit);
     const prs = PaceAnalytics.computePersonalRecords(state.runs);
-    const greeting = PaceTraining.buildGreeting(state.profile.name, state.profile.timezone, new Date().getDate());
+    const greeting = PaceTraining.buildGreeting(state.profile.name, tz, now.getDate());
     const plan = state.plan;
     const nextSession = plan && plan.status === 'active'
       ? plan.sessions.find((s) => !s.completed && s.type !== 'rest')
@@ -268,103 +310,152 @@
     const latestRun = state.runs[0] || null;
     const hasBackend = Boolean((state.settings.backendUrl || '').trim());
 
+    const r = 24;
+    const circ = 2 * Math.PI * r;
+    const dashOffset = circ * (1 - pct / 100);
+
     el.innerHTML = `
-      <div class="card card-accent" style="margin-bottom:12px;">
-        <p class="card-label">${esc(greeting.period)} check-in • ${esc(state.profile.timezone)}</p>
-        <h2 class="hero-greeting">${esc(greeting.text)}</h2>
-        <div class="row" style="margin-top:10px;">
-          <span class="badge accent">Goal: ${esc(state.profile.goalDistance)} (${esc(PaceTraining.formatGoalLabel(state.profile.goalTarget, state.profile.customGoalMinutes))})</span>
-          <span class="badge">${esc(state.profile.planMode.replace(/_/g, ' '))}</span>
-          ${plan ? `<span class="badge ${plan.status === 'active' ? 'ok' : 'warn'}">Plan ${esc(plan.status)}</span>` : ''}
-        </div>
-      </div>
-
-      ${plan && plan.recoveryFlags && plan.recoveryFlags.length > 0 ? `
-        <div class="notice warn" style="margin-bottom:12px;">
-          <strong>Recovery awareness:</strong> ${esc(plan.recoveryFlags[0].reason)}
-        </div>
-      ` : ''}
-
-      <div class="grid grid-3" style="margin-bottom:12px;">
-        <div class="card">
-          <p class="card-label">Weekly Distance</p>
-          <div class="kpi">${esc(PaceAnalytics.formatDistance(summary.weeklyKm, unit))}</div>
-          <div class="kpi-sub">${targetKm > 0 ? `of ${esc(PaceAnalytics.formatDistance(targetKm, unit))} planned (${pct}%)` : 'No distance target set'}</div>
-          ${targetKm > 0 ? `<div class="progress" style="margin-top:10px;"><span style="width:${pct}%"></span></div>` : ''}
-        </div>
-
-        <div class="card">
-          <p class="card-label">Next Suggested Session</p>
-          ${nextSession ? `
-            <div style="font-size:16px;font-weight:700;">${esc(nextSession.title)}</div>
-            <div class="kpi-sub">${esc(nextSession.day)} • ${nextSession.distanceKm > 0 ? esc(PaceAnalytics.formatDistance(nextSession.distanceKm, unit)) : `${nextSession.durationMin} min`} • ${esc(nextSession.timeSlot)}</div>
-            <button class="btn btn-sm btn-primary" style="margin-top:10px;" id="homeGoPlan">Open Plan</button>
-          ` : `
-            <div class="kpi-sub">${plan && plan.status === 'paused' ? 'Your plan is paused. Resume anytime.' : 'No pending active session this week.'}</div>
-            <button class="btn btn-sm" style="margin-top:10px;" id="homeGoPlan">Manage Plan</button>
-          `}
-        </div>
-
-        <div class="card">
-          <p class="card-label">Personal Records & Runs</p>
-          <div class="kpi">${summary.runCount} <span style="font-size:14px;font-weight:600;color:var(--text-muted);">runs</span></div>
-          <div class="kpi-sub">${prCount} PR${prCount === 1 ? '' : 's'} from manual logs • Avg ${esc(PaceTraining.formatPaceSecPerKm(summary.avgPaceSecPerKm, unit))}</div>
-          <button class="btn btn-sm" style="margin-top:10px;" id="homeLogRun">+ Log a run</button>
-        </div>
-      </div>
-
-      <div class="grid grid-2">
-        <div class="card">
-          <div class="card-head">
-            <div>
-              <p class="card-label">Recent Activity</p>
-              <h3 class="card-title">Latest Manual Run</h3>
+      <div class="grid">
+        <div class="card card-accent home-hero">
+          <div style="min-width:0;">
+            <p class="card-label">${esc(greeting.period)} check-in</p>
+            <h2 class="hero-greeting">${esc(greeting.text)}</h2>
+            <div class="row" style="gap:5px;">
+              <span class="badge accent">${esc(state.profile.goalDistance)} • ${esc(PaceTraining.formatGoalLabel(state.profile.goalTarget, state.profile.customGoalMinutes))}</span>
+              ${plan ? `<span class="badge ${plan.status === 'active' ? 'ok' : 'warn'}">${esc(plan.status)}</span>` : ''}
             </div>
-            <button class="btn btn-sm" id="homeAllRuns">View all</button>
           </div>
-          ${latestRun ? `
-            <div class="list-item">
-              <div>
-                <strong>${esc(PaceAnalytics.formatDistance(latestRun.distanceKm, unit))}</strong>
-                <div class="small muted">${esc(latestRun.date)} • ${esc(latestRun.runType)} • Manual entry</div>
-                ${latestRun.notes ? `<div class="small dim" style="margin-top:4px;">${esc(latestRun.notes)}</div>` : ''}
-              </div>
-              <div style="text-align:right;" class="tabular">
-                <strong>${esc(PaceTraining.formatDuration(latestRun.durationSec))}</strong>
-                <div class="small muted">${esc(PaceTraining.formatPaceSecPerKm(PaceAnalytics.computePaceSecPerKm(latestRun), unit))}</div>
-              </div>
-            </div>
-          ` : `
-            <p class="muted small" style="margin:0;">No runs logged yet. PACEBASE V1 uses manual run logging (no GPS required).</p>
-          `}
+          <div class="ring-wrap" title="Weekly distance progress">
+            <svg viewBox="0 0 60 60">
+              <circle cx="30" cy="30" r="${r}" fill="none" stroke="#252c35" stroke-width="5.5"/>
+              <circle cx="30" cy="30" r="${r}" fill="none" stroke="var(--accent)" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${dashOffset}"/>
+            </svg>
+            <span class="ring-center">${pct}%</span>
+          </div>
         </div>
 
-        <div class="card">
-          <div class="card-head">
-            <div>
-              <p class="card-label">Coach Cairo • K-Intelligence</p>
-              <h3 class="card-title">Running Companion</h3>
-            </div>
-            <span class="badge ${hasBackend ? 'ok' : 'warn'}">${hasBackend ? 'Ready' : 'Offline/Local'}</span>
+        ${plan && plan.recoveryFlags && plan.recoveryFlags.length > 0 ? `
+          <div class="notice warn small">
+            <strong>Recovery note:</strong> ${esc(plan.recoveryFlags[0].reason)}
           </div>
-          <p class="muted small" style="margin:0 0 12px;">
-            ${hasBackend
-              ? 'Ask Coach Cairo why a session is scheduled, review trends, or discuss recovery using only your authorised context.'
-              : 'Connect your pacebase-api Worker in Settings to enable live AI replies. Your local plan, analytics, and exercise library work right now.'}
-          </p>
-          <div class="row">
-            <button class="btn btn-sm btn-primary" id="homeOpenCoach">Open Coach Cairo</button>
-            <button class="btn btn-sm" id="homeFatigueBtn">Log Fatigue Check-in</button>
+        ` : ''}
+
+        <div class="card card-compact" id="homePeriodCard">
+          <div class="row-between" style="gap:8px;">
+            <p class="card-label" style="margin:0;">Running Summary</p>
+            ${renderPeriodSwitcherHtml('home')}
+          </div>
+          <p class="period-sentence">${esc(periodSentence)}</p>
+          <div class="small dim">${esc(periodComparison)}</div>
+          <div class="period-metrics">
+            <div class="period-stat">
+              <div class="ps-lbl">Distance</div>
+              <div class="ps-val">${esc(PaceAnalytics.formatDistance(activePeriod.totalKm, unit))}</div>
+            </div>
+            <div class="period-stat">
+              <div class="ps-lbl">Recorded Time</div>
+              <div class="ps-val">${esc(PaceTraining.formatDuration(activePeriod.totalDurationSec))}</div>
+            </div>
+            <div class="period-stat">
+              <div class="ps-lbl">Avg Pace</div>
+              <div class="ps-val">${esc(PaceTraining.formatPaceSecPerKm(activePeriod.avgPaceSecPerKm, unit))}</div>
+            </div>
+            <div class="period-stat">
+              <div class="ps-lbl">Longest Run</div>
+              <div class="ps-val">${activePeriod.longestRunKm > 0 ? esc(PaceAnalytics.formatDistance(activePeriod.longestRunKm, unit)) : '—'}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bento-2">
+          <div class="card card-compact">
+            <p class="card-label">Weekly Volume</p>
+            <div class="kpi">${esc(PaceAnalytics.formatDistance(summary.weeklyKm, unit))}</div>
+            <div class="kpi-sub">${targetKm > 0 ? `of ${esc(PaceAnalytics.formatDistance(targetKm, unit))}` : 'No target'}</div>
+            <div class="progress" style="margin-top:8px;"><span style="width:${pct}%"></span></div>
+          </div>
+          <div class="card card-compact">
+            <p class="card-label">Runs &amp; PRs</p>
+            <div class="kpi">${summary.runCount} <span style="font-size:12px;font-weight:600;color:var(--text-muted);">runs</span></div>
+            <div class="kpi-sub">${prCount} PR${prCount === 1 ? '' : 's'} • Avg ${esc(PaceTraining.formatPaceSecPerKm(summary.avgPaceSecPerKm, unit))}</div>
+            <div class="small dim" style="margin-top:6px;">${esc(state.profile.planMode.replace(/_/g, ' '))}</div>
+          </div>
+        </div>
+
+        <div class="card card-compact">
+          <div class="row-between">
+            <div>
+              <p class="card-label">Next Suggested Session</p>
+              ${nextSession ? `
+                <div style="font-size:15.5px;font-weight:700;">${esc(nextSession.title)}</div>
+                <div class="small muted">${esc(nextSession.day)} • ${nextSession.distanceKm > 0 ? esc(PaceAnalytics.formatDistance(nextSession.distanceKm, unit)) : `${nextSession.durationMin} min`} • ${esc(nextSession.timeSlot)}</div>
+              ` : `
+                <div class="small muted">${plan && plan.status === 'paused' ? 'Plan paused — resume anytime.' : 'No pending active session this week.'}</div>
+              `}
+            </div>
+            ${nextSession ? `<span class="badge ${nextSession.intensity === 'hard' ? 'warn' : 'accent'}">${esc(nextSession.intensity)}</span>` : ''}
+          </div>
+          <div class="action-pair">
+            <button class="btn btn-primary btn-sm" id="homeGoPlan">${nextSession ? 'Open Plan' : 'Manage Plan'}</button>
+            <button class="btn btn-sm" id="homeLogRun">+ Log Run</button>
+          </div>
+        </div>
+
+        <div class="bento-2">
+          <div class="card card-compact" style="cursor:pointer;" id="homeAllRuns">
+            <p class="card-label">Latest Run</p>
+            ${latestRun ? `
+              <div style="font-size:15px;font-weight:800;" class="tabular">${esc(PaceAnalytics.formatDistance(latestRun.distanceKm, unit))}</div>
+              <div class="small muted">${esc(latestRun.date)} • ${esc(PaceTraining.formatDuration(latestRun.durationSec))}</div>
+            ` : `
+              <div class="small muted" style="margin-bottom:6px;">Quick-fill your first log:</div>
+              <div class="row" style="gap:4px;">
+                <button class="chip" data-qf="5k">5K</button>
+                <button class="chip" data-qf="10k">10K</button>
+                <button class="chip" data-qf="easy30">30m</button>
+              </div>
+            `}
+          </div>
+
+          <div class="card card-compact" style="cursor:pointer;" id="homeOpenCoach">
+            <div class="row-between" style="margin-bottom:2px;">
+              <p class="card-label" style="margin:0;">Coach Cairo</p>
+              <span class="badge ${hasBackend ? 'ok' : 'warn'}" style="font-size:9.5px;padding:1.5px 6px;">${hasBackend ? 'Ready' : 'Local'}</span>
+            </div>
+            <div class="small muted">${hasBackend ? 'Ask about your plan or recovery.' : 'Connect API in Settings.'}</div>
+            <div class="small" style="color:var(--accent);font-weight:700;margin-top:6px;" id="homeFatigueBtn">Fatigue check-in →</div>
           </div>
         </div>
       </div>
     `;
 
+    bindPeriodSwitcher(document.getElementById('homePeriodCard'), renderHome);
     document.getElementById('homeGoPlan').onclick = () => navigate('training');
     document.getElementById('homeLogRun').onclick = () => openRunModal();
-    document.getElementById('homeAllRuns').onclick = () => navigate('activity');
-    document.getElementById('homeOpenCoach').onclick = () => navigate('coach');
-    document.getElementById('homeFatigueBtn').onclick = () => openFatigueModal();
+    document.getElementById('homeAllRuns').onclick = (e) => {
+      const qf = e.target.getAttribute('data-qf');
+      if (qf) {
+        e.stopPropagation();
+        openQuickFillRun(qf);
+      } else {
+        navigate('activity');
+      }
+    };
+    document.getElementById('homeOpenCoach').onclick = (e) => {
+      if (e.target.id === 'homeFatigueBtn') {
+        e.stopPropagation();
+        openFatigueModal();
+      } else {
+        navigate('coach');
+      }
+    };
+  }
+
+  function openQuickFillRun(kind) {
+    if (kind === '5k') return openRunModal(null, { distanceKm: 5, runType: 'Easy run' });
+    if (kind === '10k') return openRunModal(null, { distanceKm: 10, runType: 'Long run' });
+    if (kind === 'easy30') return openRunModal(null, { durationMin: 30, durationSec: 0, runType: 'Easy run' });
+    openRunModal();
   }
 
   // ---------------- TRAINING ----------------
@@ -376,17 +467,17 @@
 
     el.innerHTML = `
       ${state.pendingPlanProposal ? `
-        <div class="notice info" style="margin-bottom:12px;">
+        <div class="notice info" style="margin-bottom:10px;">
           <strong>Proposed Plan Adjustment (Approval Required):</strong><br />
           ${esc(state.pendingPlanProposal.summary)}
-          <div class="row" style="margin-top:10px;">
-            <button class="btn btn-sm btn-primary" id="approveProposal">Approve & Apply</button>
-            <button class="btn btn-sm" id="rejectProposal">Keep Current Plan</button>
+          <div class="row" style="margin-top:8px;">
+            <button class="btn btn-sm btn-primary" id="approveProposal">Approve &amp; Apply</button>
+            <button class="btn btn-sm" id="rejectProposal">Keep Current</button>
           </div>
         </div>
       ` : ''}
 
-      <div class="card" style="margin-bottom:12px;">
+      <div class="card" style="margin-bottom:10px;">
         <div class="card-head">
           <div>
             <p class="card-label">Deterministic Training Engine</p>
@@ -396,29 +487,29 @@
           ${plan ? `<span class="badge ${plan.status === 'active' ? 'ok' : 'warn'}">${esc(plan.status)}</span>` : ''}
         </div>
 
-        <div class="row" style="margin-bottom:12px;">
-          <button class="btn btn-sm btn-primary" id="btnModifyPlan">Adjust Plan / Preferences</button>
+        <div class="row" style="margin-bottom:10px;">
+          <button class="btn btn-sm btn-primary" id="btnModifyPlan">Adjust Plan</button>
           ${plan && plan.status === 'active' ? `<button class="btn btn-sm" id="btnPausePlan">Pause</button>` : ''}
           ${plan && plan.status === 'paused' ? `<button class="btn btn-sm btn-primary" id="btnResumePlan">Resume</button>` : ''}
           ${plan ? `<button class="btn btn-sm" id="btnRestartPlan">Restart</button>` : ''}
-          ${plan && plan.status !== 'stopped' ? `<button class="btn btn-sm btn-danger" id="btnStopPlan">Stop Plan</button>` : ''}
+          ${plan && plan.status !== 'stopped' ? `<button class="btn btn-sm btn-danger" id="btnStopPlan">Stop</button>` : ''}
         </div>
 
         ${plan && plan.missingInputs && plan.missingInputs.length > 0 ? `
-          <div class="notice info" style="margin-bottom:10px;">
-            <strong>More detail helps personalise safely:</strong> Add your ${esc(plan.missingInputs.join(', '))} in <em>Adjust Plan</em> whenever you're ready.
+          <div class="notice info small" style="margin-bottom:8px;">
+            Add your ${esc(plan.missingInputs.join(', '))} in <em>Adjust Plan</em> whenever you're ready.
           </div>
         ` : ''}
 
         ${plan && plan.readinessWarnings && plan.readinessWarnings.length > 0 ? `
-          <div class="notice warn" style="margin-bottom:10px;">
+          <div class="notice warn small" style="margin-bottom:8px;">
             ${plan.readinessWarnings.map((w) => `<div>• ${esc(w)}</div>`).join('')}
           </div>
         ` : ''}
 
         ${plan && plan.recoveryFlags && plan.recoveryFlags.length > 0 ? `
-          <div class="notice warn" style="margin-bottom:10px;">
-            <strong>Back-to-back recovery notes:</strong>
+          <div class="notice warn small" style="margin-bottom:8px;">
+            <strong>Recovery notes:</strong>
             ${plan.recoveryFlags.map((f) => `<div>• ${esc(f.reason)}</div>`).join('')}
           </div>
         ` : ''}
@@ -428,34 +519,30 @@
             ${plan.sessions.map((s) => `
               <div class="list-item ${s.completed ? 'completed' : ''} ${s.type === 'rest' ? 'rest' : ''}">
                 <div style="min-width:0;">
-                  <div class="row" style="gap:6px;">
+                  <div class="row" style="gap:5px;">
                     <span class="badge ${s.type === 'rest' ? '' : s.intensity === 'hard' ? 'warn' : 'accent'}">${esc(s.day)}</span>
-                    <strong>${esc(s.title)}</strong>
+                    <strong class="small" style="font-size:13.5px;">${esc(s.title)}</strong>
                   </div>
-                  <div class="small muted" style="margin-top:4px;">
+                  <div class="small muted" style="margin-top:3px;">
                     ${s.distanceKm > 0 ? `${esc(PaceAnalytics.formatDistance(s.distanceKm, unit))} • ` : ''}
                     ${s.durationMin ? `~${s.durationMin} min • ` : ''}
                     ${esc(s.timeSlot)} • ${esc(s.intensity)}
                   </div>
-                  <div class="small dim" style="margin-top:4px;">${esc(s.explanation)}</div>
+                  <div class="small dim" style="margin-top:2px;">${esc(s.explanation)}</div>
                 </div>
                 ${s.type !== 'rest' ? `
                   <button class="btn btn-sm ${s.completed ? '' : 'btn-primary'}" data-toggle-session="${esc(s.id)}">
-                    ${s.completed ? 'Done ✓' : 'Complete'}
+                    ${s.completed ? 'Done ✓' : 'Done'}
                   </button>
                 ` : ''}
               </div>
             `).join('')}
           </div>
-          <p class="small dim" style="margin:12px 0 0;">${esc(plan.engineNote)}</p>
         ` : ''}
       </div>
 
-      <h3 class="section-title">Optional Strength & Mobility Library</h3>
-      <div class="notice small" style="margin-bottom:10px;">
-        Optional for runners. Visual schematics below are <strong>clearly labelled placeholders</strong> awaiting licensed, professionally reviewed human-figure animations. Animations loop at your own pace with no forced countdown.
-      </div>
-      <div class="chip-group" style="margin-bottom:12px;">
+      <h3 class="section-title">Optional Strength &amp; Mobility Library</h3>
+      <div class="chip-group" style="margin-bottom:10px;">
         <button class="chip ${exerciseCategoryFilter === 'all' ? 'active' : ''}" data-ex-cat="all">All</button>
         <button class="chip ${exerciseCategoryFilter === 'strength' ? 'active' : ''}" data-ex-cat="strength">Strength</button>
         <button class="chip ${exerciseCategoryFilter === 'mobility' ? 'active' : ''}" data-ex-cat="mobility">Mobility</button>
@@ -464,16 +551,16 @@
         ${exercises.map((ex) => {
           const doneCount = state.exerciseCompletions.filter((c) => c.exerciseId === ex.id).length;
           return `
-            <div class="card">
+            <div class="card card-compact">
               <div class="row-between">
                 <strong>${esc(ex.name)}</strong>
                 <span class="badge">${esc(ex.difficulty)}</span>
               </div>
-              <div class="small muted" style="margin:6px 0;">Muscles: ${esc(ex.primaryMuscles.join(', '))}</div>
-              <div class="small dim">${ex.suggestedSets} sets • ${esc(ex.suggestedReps)} • Suggested rest ${ex.suggestedRestSec}s</div>
-              <div class="row-between" style="margin-top:12px;">
-                <span class="small dim">${doneCount} completed</span>
-                <button class="btn btn-sm btn-primary" data-open-ex="${esc(ex.id)}">Open Demo Player</button>
+              <div class="small muted" style="margin:4px 0;">Muscles: ${esc(ex.primaryMuscles.join(', '))}</div>
+              <div class="small dim">${ex.suggestedSets} sets • ${esc(ex.suggestedReps)} • Rest ${ex.suggestedRestSec}s</div>
+              <div class="row-between" style="margin-top:10px;">
+                <span class="small dim">${doneCount} done</span>
+                <button class="btn btn-sm btn-primary" data-open-ex="${esc(ex.id)}">Play Demo</button>
               </div>
             </div>
           `;
@@ -503,39 +590,23 @@
     const rBtn = document.getElementById('btnResumePlan');
     if (rBtn) rBtn.onclick = () => { state.plan.status = 'active'; persist(); renderTraining(); showToast('Plan resumed.'); };
     const rsBtn = document.getElementById('btnRestartPlan');
-    if (rsBtn) rsBtn.onclick = () => {
-      state.plan = PaceTraining.generatePlan(state.profile);
-      persist();
-      renderTraining();
-      showToast('Plan restarted at Week 1.');
-    };
+    if (rsBtn) rsBtn.onclick = () => { state.plan = PaceTraining.generatePlan(state.profile); persist(); renderTraining(); showToast('Plan restarted at Week 1.'); };
     const stBtn = document.getElementById('btnStopPlan');
     if (stBtn) stBtn.onclick = () => {
       if (confirm('Stop your current plan? Your logged runs will remain safe.')) {
-        state.plan.status = 'stopped';
-        persist();
-        renderTraining();
-        showToast('Plan stopped.');
+        state.plan.status = 'stopped'; persist(); renderTraining(); showToast('Plan stopped.');
       }
     };
 
     el.querySelectorAll('[data-toggle-session]').forEach((btn) => {
       btn.onclick = () => {
-        const sid = btn.getAttribute('data-toggle-session');
-        const sess = state.plan.sessions.find((s) => s.id === sid);
-        if (sess) {
-          sess.completed = !sess.completed;
-          persist();
-          renderTraining();
-        }
+        const sess = state.plan.sessions.find((s) => s.id === btn.getAttribute('data-toggle-session'));
+        if (sess) { sess.completed = !sess.completed; persist(); renderTraining(); }
       };
     });
 
     el.querySelectorAll('[data-ex-cat]').forEach((btn) => {
-      btn.onclick = () => {
-        exerciseCategoryFilter = btn.getAttribute('data-ex-cat');
-        renderTraining();
-      };
+      btn.onclick = () => { exerciseCategoryFilter = btn.getAttribute('data-ex-cat'); renderTraining(); };
     });
 
     el.querySelectorAll('[data-open-ex]').forEach((btn) => {
@@ -548,7 +619,7 @@
     const days = PaceTraining.DAYS_ORDER;
     const times = ['morning', 'afternoon', 'evening', 'night', 'flexible'];
     openModal(`
-      <h2 style="margin:0 0 12px;">Adjust Training Plan</h2>
+      <h2 style="margin:0 0 10px;font-size:18px;">Adjust Training Plan</h2>
       <div class="stack">
         <div class="form-grid">
           <div class="field">
@@ -566,7 +637,7 @@
             <select id="peMode">
               <option value="running_only" ${p.planMode === 'running_only' ? 'selected' : ''}>Running only</option>
               <option value="running_plus_strength" ${p.planMode === 'running_plus_strength' ? 'selected' : ''}>Running + optional strength</option>
-              <option value="exercise_only" ${p.planMode === 'exercise_only' ? 'selected' : ''}>Exercise & mobility only</option>
+              <option value="exercise_only" ${p.planMode === 'exercise_only' ? 'selected' : ''}>Exercise &amp; mobility only</option>
             </select>
           </div>
           <div class="field">
@@ -612,13 +683,13 @@
         </div>
         <div class="field">
           <label>Available days</label>
-          <div class="chip-group" id="peDays">
+          <div class="chip-group">
             ${days.map((d) => `<button type="button" class="chip ${p.availableDays.includes(d) ? 'active' : ''}" data-pe-day="${d}">${d}</button>`).join('')}
           </div>
         </div>
         <div class="field">
           <label>Preferred times</label>
-          <div class="chip-group" id="peTimes">
+          <div class="chip-group">
             ${times.map((t) => `<button type="button" class="chip ${p.preferredTimes.includes(t) ? 'active' : ''}" data-pe-time="${t}">${t}</button>`).join('')}
           </div>
         </div>
@@ -626,9 +697,9 @@
           <label for="peLimit">Physical limitations (optional, voluntary)</label>
           <input id="peLimit" type="text" value="${esc(p.limitations)}" placeholder="e.g. sensitive left knee" />
         </div>
-        <div class="row-between" style="margin-top:6px;">
+        <div class="row-between">
           <button class="btn" id="peCancel">Cancel</button>
-          <button class="btn btn-primary" id="pePropose">Preview Proposed Plan</button>
+          <button class="btn btn-primary" id="pePropose">Preview Plan</button>
         </div>
       </div>
     `);
@@ -666,11 +737,23 @@
     };
   }
 
-  // ---------------- EXERCISE PLAYER ----------------
+  // ---------------- EXERCISE PLAYER (LIVE PHASE + TEMPO CONTROL) ----------------
+  function startPhaseCycle(ex) {
+    if (phaseInterval) clearInterval(phaseInterval);
+    if (!playerPlaying || !ex.livePhases || ex.livePhases.length === 0) return;
+    const stepMs = Math.round(((ex.baseCycleMs || 2800) * (playerSpeed === 'slow' ? 1.5 : 1)) / ex.livePhases.length);
+    phaseInterval = setInterval(() => {
+      phaseIndex = (phaseIndex + 1) % ex.livePhases.length;
+      const pill = document.getElementById('livePhaseLabel');
+      if (pill) pill.textContent = ex.livePhases[phaseIndex];
+    }, stepMs);
+  }
+
   function openExercisePlayer(exId) {
-    stopRestTimer();
+    stopExerciseTimers();
     activeExerciseId = exId;
     playerPlaying = true;
+    phaseIndex = 0;
     restRemaining = 0;
     renderExerciseModal();
   }
@@ -681,77 +764,83 @@
     const all = PaceExercises.EXERCISES;
     const idx = all.findIndex((e) => e.id === ex.id);
     const nextEx = all[(idx + 1) % all.length];
+    const currentPhase = (ex.livePhases && ex.livePhases[phaseIndex]) || ex.phases[0];
 
     openModal(`
-      <div class="row-between" style="margin-bottom:10px;">
+      <div class="row-between" style="margin-bottom:8px;">
         <div>
-          <span class="badge warn">Placeholder Schematic</span>
-          <h2 style="margin:6px 0 0;">${esc(ex.name)}</h2>
+          <span class="badge info">Interactive SVG Guide</span>
+          <h2 style="margin:5px 0 0;font-size:18px;">${esc(ex.name)}</h2>
         </div>
         <button class="btn btn-sm" id="exClose">Close</button>
       </div>
 
-      <div class="demo-stage ${playerPlaying ? 'anim-running' : 'anim-paused'}" id="demoStage">
-        ${PaceExercises.renderPlaceholderSvg(ex)}
-        <div class="small muted">Primary muscles: <strong style="color:var(--accent);">${esc(ex.primaryMuscles.join(', '))}</strong></div>
+      <div class="demo-stage ${esc(ex.animClass)} ${playerPlaying ? 'anim-running' : 'anim-paused'} ${playerSpeed === 'slow' ? 'speed-slow' : ''}" id="demoStage">
+        <span class="phase-pill" id="livePhaseLabel">${esc(currentPhase)}</span>
+        ${PaceExercises.renderExerciseSvg(ex)}
+        <div class="small muted">Active muscles: <strong style="color:var(--accent);">${esc(ex.primaryMuscles.join(', '))}</strong></div>
         <div class="row">
-          <button class="btn btn-sm" id="exPlayPause">${playerPlaying ? 'Pause loop' : 'Resume loop'}</button>
-          <button class="btn btn-sm btn-primary" id="exComplete">Complete exercise</button>
+          <button class="btn btn-sm" id="exPlayPause">${playerPlaying ? 'Pause' : 'Play'}</button>
+          <button class="btn btn-sm" id="exSpeedToggle">Speed: ${playerSpeed === 'slow' ? 'Slow' : 'Normal'}</button>
+          <button class="btn btn-sm btn-primary" id="exComplete">Complete</button>
         </div>
       </div>
 
       ${restRemaining > 0 ? `
-        <div class="notice ok" style="margin-top:10px;">
+        <div class="notice ok" style="margin-top:8px;">
           <div class="row-between">
             <span>Suggested rest: <strong class="tabular">${restRemaining}s</strong> (optional)</span>
             <div class="row">
               <button class="btn btn-sm" id="exExtendRest">+15s</button>
-              <button class="btn btn-sm" id="exSkipRest">Skip rest</button>
+              <button class="btn btn-sm" id="exSkipRest">Skip</button>
             </div>
           </div>
         </div>
       ` : ''}
 
-      <div class="stack" style="margin-top:12px;">
+      <div class="stack" style="margin-top:10px;">
         <div class="small"><strong>Suggested:</strong> ${ex.suggestedSets} sets • ${esc(ex.suggestedReps)} • Rest ~${ex.suggestedRestSec}s (user controlled)</div>
-        <div class="small"><strong>Movement phases:</strong>${ex.phases.map((ph) => `<div>${esc(ph)}</div>`).join('')}</div>
-        <div class="small"><strong>Technique cues:</strong>${ex.cues.map((c) => `<div>• ${esc(c)}</div>`).join('')}</div>
+        <div class="small"><strong>Phases:</strong>${ex.phases.map((ph) => `<div>${esc(ph)}</div>`).join('')}</div>
+        <div class="small"><strong>Cues:</strong>${ex.cues.map((c) => `<div>• ${esc(c)}</div>`).join('')}</div>
         <div class="small"><strong>Common mistakes:</strong>${ex.commonMistakes.map((m) => `<div>• ${esc(m)}</div>`).join('')}</div>
-        <div class="small"><strong>Easier alternative:</strong> ${esc(ex.easierAlternative)}</div>
+        <div class="small"><strong>Easier option:</strong> ${esc(ex.easierAlternative)}</div>
         <div class="notice small">${esc(ex.safetyNotes)}</div>
-        <button class="btn btn-block" id="exNext">Next exercise: ${esc(nextEx.name)} →</button>
+        <button class="btn btn-block" id="exNext">Next: ${esc(nextEx.name)} →</button>
       </div>
     `);
 
+    startPhaseCycle(ex);
     document.getElementById('exClose').onclick = closeModal;
     document.getElementById('exPlayPause').onclick = () => {
       playerPlaying = !playerPlaying;
+      renderExerciseModal();
+    };
+    document.getElementById('exSpeedToggle').onclick = () => {
+      playerSpeed = playerSpeed === 'normal' ? 'slow' : 'normal';
       renderExerciseModal();
     };
     document.getElementById('exComplete').onclick = () => {
       state.exerciseCompletions.unshift({
         id: `ex-${Date.now()}`,
         exerciseId: ex.id,
-        date: PaceAnalytics.toIsoDate(new Date()),
+        date: PaceAnalytics.getLocalTodayYmd(new Date(), state.profile.timezone),
         sets: ex.suggestedSets
       });
       persist();
       showToast(`Completed ${ex.name}.`);
       restRemaining = ex.suggestedRestSec;
-      stopRestTimer();
+      if (restInterval) clearInterval(restInterval);
       restInterval = setInterval(() => {
         restRemaining = Math.max(0, restRemaining - 1);
-        if (restRemaining === 0) stopRestTimer();
-        if (document.getElementById('modalBackdrop').classList.contains('active')) {
-          renderExerciseModal();
-        }
+        if (restRemaining === 0 && restInterval) { clearInterval(restInterval); restInterval = null; }
+        if (document.getElementById('modalBackdrop').classList.contains('active')) renderExerciseModal();
       }, 1000);
       renderExerciseModal();
     };
     const extBtn = document.getElementById('exExtendRest');
     if (extBtn) extBtn.onclick = () => { restRemaining += 15; renderExerciseModal(); };
     const skipBtn = document.getElementById('exSkipRest');
-    if (skipBtn) skipBtn.onclick = () => { stopRestTimer(); restRemaining = 0; renderExerciseModal(); };
+    if (skipBtn) skipBtn.onclick = () => { if (restInterval) clearInterval(restInterval); restInterval = null; restRemaining = 0; renderExerciseModal(); };
     document.getElementById('exNext').onclick = () => openExercisePlayer(nextEx.id);
   }
 
@@ -762,19 +851,18 @@
     const previewIntents = PaceRaces.splitSearchIntents(lastRaceQuery, lastRaceFilters);
 
     el.innerHTML = `
-      <div class="card" style="margin-bottom:12px;">
+      <div class="card" style="margin-bottom:10px;">
         <p class="card-label">Verified Multi-Source Race Discovery</p>
-        <h2 class="card-title" style="margin-bottom:8px;">Find Upcoming Events</h2>
-        <div class="notice ${hasBackend ? 'info' : 'warn'}" style="margin-bottom:12px;">
+        <h2 class="card-title" style="margin-bottom:6px;">Find Upcoming Events</h2>
+        <div class="notice ${hasBackend ? 'info' : 'warn'} small" style="margin-bottom:10px;">
           ${hasBackend
-            ? 'Connected to your pacebase-api Worker. Multi-distance requests are split into separate searches so results never mix.'
-            : 'Backend not connected yet (Local Mode). No fake race cards are shown as real events. You can preview how multi-distance queries split into separate intents below.'}
+            ? 'Connected to your pacebase-api Worker. Multi-distance requests run separately.'
+            : 'Local Mode: Connect your pacebase-api Worker in Settings for live verified races. No fake race cards are displayed.'}
         </div>
-
         <form id="raceForm" class="stack">
           <div class="field">
-            <label for="raceQuery">Search query (try a compound query like "Find a 5K race and a marathon in Johannesburg next month")</label>
-            <input id="raceQuery" type="text" value="${esc(lastRaceQuery)}" placeholder="e.g. 5K and marathon in Johannesburg next month" />
+            <label for="raceQuery">Search query</label>
+            <input id="raceQuery" type="text" value="${esc(lastRaceQuery)}" placeholder="e.g. 5K and marathon next month" />
           </div>
           <div class="form-grid">
             <div class="field">
@@ -782,11 +870,11 @@
               <input id="raceLoc" type="text" value="${esc(lastRaceFilters.location)}" placeholder="e.g. Johannesburg" />
             </div>
             <div class="field">
-              <label for="raceCountry">Country (ISO code)</label>
+              <label for="raceCountry">Country (ISO)</label>
               <input id="raceCountry" type="text" value="${esc(lastRaceFilters.country)}" placeholder="ZA, US, GB..." maxlength="2" />
             </div>
             <div class="field">
-              <label for="raceDist">Distance filter</label>
+              <label for="raceDist">Distance</label>
               <select id="raceDist">
                 <option value="all" ${lastRaceFilters.distance === 'all' ? 'selected' : ''}>All distances</option>
                 <option value="5K" ${lastRaceFilters.distance === '5K' ? 'selected' : ''}>5K</option>
@@ -806,16 +894,13 @@
         </form>
       </div>
 
-      <div class="card" style="margin-bottom:12px;">
-        <p class="card-label">Separated Search Intents Preview</p>
+      <div class="card card-compact" style="margin-bottom:10px;">
+        <p class="card-label">Separated Search Intents</p>
         <div class="row">
           ${previewIntents.map((it, i) => `<span class="badge info">Intent ${i + 1}: ${esc(it.distance)}${it.location ? ` • ${esc(it.location)}` : ''}${it.country ? ` (${esc(it.country)})` : ''}</span>`).join('')}
         </div>
       </div>
-
-      <div id="raceResults">
-        ${lastRaceResult ? renderRaceResultsHtml(lastRaceResult) : ''}
-      </div>
+      <div id="raceResults">${lastRaceResult ? renderRaceResultsHtml(lastRaceResult) : ''}</div>
     `;
 
     document.getElementById('raceForm').onsubmit = async (e) => {
@@ -828,23 +913,21 @@
         dateFrom: document.getElementById('raceFrom').value,
         dateTo: ''
       };
-      document.getElementById('raceResults').innerHTML = `<div class="notice info">Checking separated race search intents...</div>`;
+      document.getElementById('raceResults').innerHTML = `<div class="notice info small">Checking separated race search intents...</div>`;
       lastRaceResult = await PaceRaces.searchRaces(state.settings.backendUrl, lastRaceQuery, lastRaceFilters);
       renderRaces();
     };
   }
 
   function renderRaceResultsHtml(res) {
-    if (!res.ok) {
-      return `<div class="notice warn"><strong>${esc(res.code)}:</strong> ${esc(res.message)}</div>`;
-    }
+    if (!res.ok) return `<div class="notice warn small"><strong>${esc(res.code)}:</strong> ${esc(res.message)}</div>`;
     return res.groups.map((g) => `
-      <div class="card" style="margin-bottom:12px;">
+      <div class="card" style="margin-bottom:10px;">
         <div class="card-head">
           <h3 class="card-title">${esc(g.distance || 'Search Group')} Results</h3>
           <span class="badge">${(g.events || []).length} verified</span>
         </div>
-        ${(g.events || []).length === 0 ? `<p class="muted small">No verified events found for this specific distance and filter.</p>` : `
+        ${(g.events || []).length === 0 ? `<p class="muted small">No verified events found for this distance and filter.</p>` : `
           <div class="stack">
             ${g.events.map((ev) => `
               <div class="list-item">
@@ -854,9 +937,7 @@
                   <div class="small dim">Source: ${esc(ev.sourceType || 'unknown')} • Verified: ${esc(ev.verifiedAt || 'unverified')}</div>
                   ${ev.conflict ? `<div class="badge warn" style="margin-top:4px;">Conflict: ${esc(ev.conflict)}</div>` : ''}
                 </div>
-                <div>
-                  ${ev.registrationUrl ? `<a class="btn btn-sm btn-primary" href="${esc(ev.registrationUrl)}" target="_blank" rel="noopener noreferrer">Official Link</a>` : `<span class="badge">No verified link</span>`}
-                </div>
+                <div>${ev.registrationUrl ? `<a class="btn btn-sm btn-primary" href="${esc(ev.registrationUrl)}" target="_blank" rel="noopener noreferrer">Official Link</a>` : `<span class="badge">No verified link</span>`}</div>
               </div>
             `).join('')}
           </div>
@@ -865,53 +946,129 @@
     `).join('');
   }
 
-  // ---------------- ACTIVITY & ANALYTICS ----------------
+  // ---------------- ACTIVITY, ANALYTICS, HEATMAP, BREAKDOWN & SHOES ----------------
   function renderActivity() {
     const el = document.getElementById('view-activity');
     const unit = state.settings.units || 'km';
-    const summary = PaceAnalytics.computeSummary(state.runs);
+    const now = new Date();
+    const tz = state.profile.timezone;
+    const summary = PaceAnalytics.computeSummary(state.runs, now, tz);
+    const periods = PaceAnalytics.computePeriodSummaries(state.runs, now, tz);
+    const activePeriod = periods[selectedPeriod] || periods.month;
+    const periodSentence = PaceAnalytics.formatPeriodSummarySentence(activePeriod, unit);
+    const periodComparison = PaceAnalytics.formatComparisonText(activePeriod, unit);
     const prs = PaceAnalytics.computePersonalRecords(state.runs);
+    const breakdown = PaceAnalytics.computeRunTypeBreakdown(state.runs);
+    const shoes = PaceAnalytics.computeShoeMileage(state.shoes, state.runs);
 
     el.innerHTML = `
-      <div class="row-between" style="margin-bottom:12px;">
+      <div class="row-between" style="margin-bottom:10px;">
         <div>
           <p class="card-label" style="margin:0;">Manual Run Logging (V1)</p>
-          <h2 class="card-title">Performance & History</h2>
+          <h2 class="card-title">Performance &amp; History</h2>
         </div>
         <button class="btn btn-primary btn-sm" id="btnAddRun">+ Log Run</button>
       </div>
 
-      <div class="grid grid-3" style="margin-bottom:12px;">
-        <div class="card">
-          <p class="card-label">Total Distance</p>
-          <div class="kpi">${esc(PaceAnalytics.formatDistance(summary.totalKm, unit))}</div>
-          <div class="kpi-sub">${summary.runCount} manual run${summary.runCount === 1 ? '' : 's'}</div>
+      <div class="card card-compact" id="activityPeriodCard" style="margin-bottom:10px;">
+        <div class="row-between" style="gap:8px;flex-wrap:wrap;">
+          <div>
+            <p class="card-label" style="margin:0;">${esc(activePeriod.label)} Breakdown</p>
+            <div class="small dim">${esc(activePeriod.startDate)} → ${esc(activePeriod.asOfDate)}${activePeriod.isPartial ? ' (so far)' : ''}</div>
+          </div>
+          ${renderPeriodSwitcherHtml('activity')}
         </div>
-        <div class="card">
-          <p class="card-label">Monthly / Weekly</p>
-          <div class="kpi">${esc(PaceAnalytics.formatDistance(summary.monthlyKm, unit))}</div>
-          <div class="kpi-sub">This week: ${esc(PaceAnalytics.formatDistance(summary.weeklyKm, unit))} • ${summary.activeWeeksInLast6}/6 active weeks</div>
-        </div>
-        <div class="card">
-          <p class="card-label">Average Pace</p>
-          <div class="kpi" style="font-size:24px;">${esc(PaceTraining.formatPaceSecPerKm(summary.avgPaceSecPerKm, unit))}</div>
-          <div class="kpi-sub">Best logged pace: ${esc(PaceTraining.formatPaceSecPerKm(summary.bestPaceSecPerKm, unit))}</div>
+        <p class="period-sentence">${esc(periodSentence)}</p>
+        <div class="small dim">${esc(periodComparison)}</div>
+        <div class="period-metrics cols-5">
+          <div class="period-stat">
+            <div class="ps-lbl">Total Distance</div>
+            <div class="ps-val">${esc(PaceAnalytics.formatDistance(activePeriod.totalKm, unit))}</div>
+          </div>
+          <div class="period-stat">
+            <div class="ps-lbl">Recorded Time</div>
+            <div class="ps-val">${esc(PaceTraining.formatDuration(activePeriod.totalDurationSec))}</div>
+          </div>
+          <div class="period-stat">
+            <div class="ps-lbl">Runs</div>
+            <div class="ps-val">${activePeriod.runCount}</div>
+          </div>
+          <div class="period-stat">
+            <div class="ps-lbl">Avg Pace</div>
+            <div class="ps-val">${esc(PaceTraining.formatPaceSecPerKm(activePeriod.avgPaceSecPerKm, unit))}</div>
+          </div>
+          <div class="period-stat">
+            <div class="ps-lbl">Longest Run</div>
+            <div class="ps-val">${activePeriod.longestRunKm > 0 ? esc(PaceAnalytics.formatDistance(activePeriod.longestRunKm, unit)) : '—'}</div>
+          </div>
         </div>
       </div>
 
-      <div class="card" style="margin-bottom:12px;">
+      <!-- 12-Week Consistency Heatmap -->
+      <div class="card card-compact" style="margin-bottom:10px;">
+        <div class="row-between">
+          <p class="card-label" style="margin:0;">12-Week Consistency Heatmap</p>
+          <span class="small dim">Manual logs only</span>
+        </div>
+        ${renderHeatmapHtml(state.runs, unit)}
+      </div>
+
+      <!-- Run-Type Breakdown -->
+      <div class="card card-compact" style="margin-bottom:10px;">
+        <p class="card-label">Run-Type Intensity Mix</p>
+        ${breakdown.totalKm === 0 ? `
+          <div class="small muted">Log runs to see your Easy vs. Long vs. Tempo balance.</div>
+        ` : `
+          <div class="dist-bar">
+            ${breakdown.items.filter((i) => i.pct > 0).map((i) => `<span style="width:${i.pct}%;background:${i.color};" title="${esc(i.label)}: ${i.pct}%"></span>`).join('')}
+          </div>
+          <div class="row" style="gap:8px;margin-top:4px;">
+            ${breakdown.items.filter((i) => i.count > 0).map((i) => `<span class="small muted"><span style="color:${i.color};">●</span> ${esc(i.label)}: ${i.pct}%</span>`).join('')}
+          </div>
+          ${breakdown.coachingNote ? `<div class="notice warn small" style="margin-top:8px;">${esc(breakdown.coachingNote)}</div>` : ''}
+        `}
+      </div>
+
+      <div class="card card-compact" style="margin-bottom:10px;">
         <p class="card-label">6-Week Distance Trend</p>
         ${renderTrendSvg(summary.weeklyTrend, unit)}
       </div>
 
-      <div class="card" style="margin-bottom:12px;">
-        <p class="card-label">Personal Records (from verified manual runs only)</p>
+      <!-- Shoe & Gear Mileage Tracker -->
+      <div class="card card-compact" style="margin-bottom:10px;">
+        <div class="row-between" style="margin-bottom:6px;">
+          <p class="card-label" style="margin:0;">Shoes &amp; Gear Mileage</p>
+          <button class="btn btn-sm" id="btnAddShoe">+ Add Shoe</button>
+        </div>
+        ${shoes.length === 0 ? `
+          <div class="small muted">No shoes added yet. Add a pair to track cumulative km toward your replacement target.</div>
+        ` : `
+          <div class="stack">
+            ${shoes.map((sh) => `
+              <div class="list-item">
+                <div style="flex:1;min-width:0;">
+                  <div class="row-between">
+                    <strong>${esc(sh.name)} ${sh.retired ? '<span class="badge">Retired</span>' : ''}</strong>
+                    <span class="small tabular ${sh.nearLimit ? 'badge warn' : 'muted'}">${esc(PaceAnalytics.formatDistance(sh.totalKm, unit))} / ${esc(PaceAnalytics.formatDistance(sh.maxKm, unit))}</span>
+                  </div>
+                  <div class="progress" style="margin-top:6px;"><span style="width:${sh.pct}%;background:${sh.nearLimit ? 'var(--warn)' : 'var(--accent)'};"></span></div>
+                  <div class="small dim" style="margin-top:3px;">${sh.brand ? `${esc(sh.brand)} • ` : ''}${sh.nearLimit ? 'Approaching replacement threshold — check cushioning.' : `${sh.pct}% of target`}</div>
+                </div>
+                <button class="btn btn-sm btn-danger" data-del-shoe="${esc(sh.id)}">Del</button>
+              </div>
+            `).join('')}
+          </div>
+        `}
+      </div>
+
+      <div class="card card-compact" style="margin-bottom:10px;">
+        <p class="card-label">Personal Records (manual runs only)</p>
         <div class="grid grid-3">
           ${prs.map((p) => `
             <div class="list-item">
               <div>
                 <strong>${esc(p.label)}</strong>
-                <div class="small dim">${p.hasRecord ? `${esc(p.date)} • ${p.basis === 'manual_entry' ? 'Exact manual run' : 'Scaled from manual'}` : 'Not enough data'}</div>
+                <div class="small dim">${p.hasRecord ? `${esc(p.date)} • ${p.basis === 'manual_entry' ? 'Exact manual' : 'Scaled manual'}` : 'Not enough data'}</div>
               </div>
               <div class="tabular" style="font-weight:800;">${p.hasRecord ? esc(PaceTraining.formatDuration(p.timeSec)) : '—'}</div>
             </div>
@@ -919,75 +1076,230 @@
         </div>
       </div>
 
-      <div class="card">
+      <div class="card card-compact">
         <p class="card-label">Run History</p>
         ${state.runs.length === 0 ? `
-          <p class="muted small" style="margin:0;">No runs logged yet. Tap <strong>+ Log Run</strong> to record your first manual entry.</p>
+          <p class="muted small" style="margin:0 0 8px;">No runs logged yet. Quick-fill a manual run (you enter your actual time):</p>
+          <div class="row">
+            <button class="chip" data-qf="5k">5K Easy</button>
+            <button class="chip" data-qf="10k">10K Long</button>
+            <button class="chip" data-qf="easy30">Easy 30m</button>
+          </div>
         ` : `
           <div class="stack">
-            ${state.runs.map((r) => `
-              <div class="list-item">
-                <div>
-                  <strong>${esc(PaceAnalytics.formatDistance(r.distanceKm, unit))}</strong> • <span class="muted small">${esc(r.runType)}</span>
-                  <div class="small muted">${esc(r.date)} • ${esc(PaceTraining.formatDuration(r.durationSec))} • ${esc(PaceTraining.formatPaceSecPerKm(PaceAnalytics.computePaceSecPerKm(r), unit))}${r.effort ? ` • Effort ${r.effort}/10` : ''}</div>
-                  ${r.notes ? `<div class="small dim" style="margin-top:3px;">${esc(r.notes)}</div>` : ''}
+            ${state.runs.map((r) => {
+              const shoe = state.shoes.find((sh) => sh.id === r.shoeId);
+              return `
+                <div class="list-item">
+                  <div style="min-width:0;">
+                    <strong>${esc(PaceAnalytics.formatDistance(r.distanceKm, unit))}</strong> • <span class="muted small">${esc(r.runType)}</span>
+                    <div class="small muted">${esc(r.date)} • ${esc(PaceTraining.formatDuration(r.durationSec))} • ${esc(PaceTraining.formatPaceSecPerKm(PaceAnalytics.computePaceSecPerKm(r), unit))}${r.effort ? ` • Effort ${r.effort}/10` : ''}</div>
+                    ${shoe ? `<div class="small dim">Shoe: ${esc(shoe.name)}</div>` : ''}
+                    ${r.notes ? `<div class="small dim" style="margin-top:2px;">${esc(r.notes)}</div>` : ''}
+                  </div>
+                  <div class="row" style="gap:4px;">
+                    <button class="btn btn-sm" data-share-run="${esc(r.id)}">Card</button>
+                    <button class="btn btn-sm" data-edit-run="${esc(r.id)}">Edit</button>
+                    <button class="btn btn-sm btn-danger" data-del-run="${esc(r.id)}">Del</button>
+                  </div>
                 </div>
-                <div class="row" style="gap:6px;">
-                  <button class="btn btn-sm" data-edit-run="${esc(r.id)}">Edit</button>
-                  <button class="btn btn-sm btn-danger" data-del-run="${esc(r.id)}">Delete</button>
-                </div>
-              </div>
-            `).join('')}
+              `;
+            }).join('')}
           </div>
         `}
       </div>
     `;
 
+    bindPeriodSwitcher(document.getElementById('activityPeriodCard'), renderActivity);
     document.getElementById('btnAddRun').onclick = () => openRunModal();
-    el.querySelectorAll('[data-edit-run]').forEach((b) => {
-      b.onclick = () => openRunModal(b.getAttribute('data-edit-run'));
-    });
+    document.getElementById('btnAddShoe').onclick = () => openAddShoeModal();
+    el.querySelectorAll('[data-qf]').forEach((b) => (b.onclick = () => openQuickFillRun(b.getAttribute('data-qf'))));
+    el.querySelectorAll('[data-edit-run]').forEach((b) => (b.onclick = () => openRunModal(b.getAttribute('data-edit-run'))));
+    el.querySelectorAll('[data-share-run]').forEach((b) => (b.onclick = () => openShareCardModal(b.getAttribute('data-share-run'))));
     el.querySelectorAll('[data-del-run]').forEach((b) => {
       b.onclick = () => {
         const id = b.getAttribute('data-del-run');
-        if (confirm('Delete this logged run? Personal records and analytics will recalculate.')) {
+        if (confirm('Delete this logged run? Period summaries, PRs, heatmap, and shoe mileage will recalculate.')) {
           state.runs = state.runs.filter((r) => r.id !== id);
-          persist();
-          renderActivity();
-          showToast('Run deleted.');
+          persist(); renderActivity(); showToast('Run deleted.');
+        }
+      };
+    });
+    el.querySelectorAll('[data-del-shoe]').forEach((b) => {
+      b.onclick = () => {
+        const id = b.getAttribute('data-del-shoe');
+        if (confirm('Remove this shoe? Runs remain saved.')) {
+          state.shoes = state.shoes.filter((sh) => sh.id !== id);
+          state.runs = state.runs.map((r) => (r.shoeId === id ? { ...r, shoeId: '' } : r));
+          persist(); renderActivity(); showToast('Shoe removed.');
         }
       };
     });
   }
 
+  function openAddShoeModal() {
+    openModal(`
+      <h2 style="margin:0 0 10px;font-size:18px;">Add Running Shoe</h2>
+      <form id="shoeForm" class="stack">
+        <div class="field">
+          <label for="shName">Model / nickname *</label>
+          <input id="shName" type="text" placeholder="e.g. Daily Trainer" required />
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="shBrand">Brand (optional)</label>
+            <input id="shBrand" type="text" placeholder="e.g. ASICS, Nike, Brooks" />
+          </div>
+          <div class="field">
+            <label for="shMax">Target lifespan (km)</label>
+            <input id="shMax" type="number" min="100" max="2000" value="650" />
+          </div>
+          <div class="field">
+            <label for="shInit">Starting km already on shoe</label>
+            <input id="shInit" type="number" min="0" step="0.5" value="0" />
+          </div>
+        </div>
+        <div class="row-between">
+          <button type="button" class="btn" id="shCancel">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Shoe</button>
+        </div>
+      </form>
+    `);
+    document.getElementById('shCancel').onclick = closeModal;
+    document.getElementById('shoeForm').onsubmit = (e) => {
+      e.preventDefault();
+      const name = document.getElementById('shName').value.trim();
+      if (!name) return showToast('Enter a shoe name.');
+      state.shoes.push({
+        id: `shoe-${Date.now()}`,
+        name,
+        brand: document.getElementById('shBrand').value.trim(),
+        maxKm: Math.max(100, parseFloat(document.getElementById('shMax').value) || 650),
+        initialKm: Math.max(0, parseFloat(document.getElementById('shInit').value) || 0),
+        retired: false,
+        createdAt: new Date().toISOString()
+      });
+      persist(); closeModal(); renderActivity(); showToast('Shoe added.');
+    };
+  }
+
+  function openShareCardModal(runId) {
+    const run = state.runs.find((r) => r.id === runId);
+    if (!run) return;
+    const unit = state.settings.units || 'km';
+    const prs = PaceAnalytics.computePersonalRecords(state.runs);
+    const pr = prs.find((p) => p.hasRecord && p.sourceRunId === run.id);
+    const shoe = state.shoes.find((sh) => sh.id === run.shoeId);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080;
+    canvas.height = 1080;
+    const ctx = canvas.getContext('2d');
+
+    // Background
+    ctx.fillStyle = '#0c0e10';
+    ctx.fillRect(0, 0, 1080, 1080);
+    const grad = ctx.createRadialGradient(220, 180, 40, 220, 180, 760);
+    grad.addColorStop(0, 'rgba(198, 255, 0, 0.16)');
+    grad.addColorStop(1, 'rgba(12, 14, 16, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1080, 1080);
+
+    // Card frame
+    ctx.strokeStyle = '#2a3038';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(56, 56, 968, 968);
+
+    // Brand
+    ctx.fillStyle = '#c6ff00';
+    ctx.font = '800 40px system-ui, -apple-system, sans-serif';
+    ctx.fillText('PACEBASE', 110, 150);
+    ctx.fillStyle = '#9aa4b2';
+    ctx.font = '600 26px system-ui, -apple-system, sans-serif';
+    ctx.fillText('MANUAL ENTRY • VERIFIED USER LOG', 110, 198);
+
+    if (pr) {
+      ctx.fillStyle = '#c6ff00';
+      ctx.fillRect(110, 240, 310, 56);
+      ctx.fillStyle = '#0c0e10';
+      ctx.font = '800 28px system-ui, -apple-system, sans-serif';
+      ctx.fillText(`★ ${pr.label} PR`, 136, 278);
+    }
+
+    // Distance hero
+    ctx.fillStyle = '#f3f5f7';
+    ctx.font = '800 180px system-ui, -apple-system, sans-serif';
+    ctx.fillText(PaceAnalytics.formatDistance(run.distanceKm, unit), 104, 520);
+
+    // Stats row
+    ctx.fillStyle = '#9aa4b2';
+    ctx.font = '700 28px system-ui, -apple-system, sans-serif';
+    ctx.fillText('DURATION', 110, 650);
+    ctx.fillText('AVG PACE', 540, 650);
+
+    ctx.fillStyle = '#f3f5f7';
+    ctx.font = '800 72px system-ui, -apple-system, sans-serif';
+    ctx.fillText(PaceTraining.formatDuration(run.durationSec), 110, 730);
+    ctx.fillText(PaceTraining.formatPaceSecPerKm(PaceAnalytics.computePaceSecPerKm(run), unit), 540, 730);
+
+    // Meta footer
+    ctx.fillStyle = '#9aa4b2';
+    ctx.font = '600 32px system-ui, -apple-system, sans-serif';
+    ctx.fillText(`${run.date}  •  ${run.runType}`, 110, 860);
+    if (shoe) {
+      ctx.fillStyle = '#6e7886';
+      ctx.font = '500 28px system-ui, -apple-system, sans-serif';
+      ctx.fillText(`Gear: ${shoe.name}`, 110, 910);
+    }
+
+    ctx.fillStyle = '#6e7886';
+    ctx.font = '600 24px system-ui, -apple-system, sans-serif';
+    ctx.fillText('Your run. Your pace. Your journey.  •  K-Apps Studio', 110, 980);
+
+    const dataUrl = canvas.toDataURL('image/png');
+    openModal(`
+      <div class="row-between" style="margin-bottom:8px;">
+        <h2 style="margin:0;font-size:18px;">Shareable Run Card</h2>
+        <button class="btn btn-sm" id="scClose">Close</button>
+      </div>
+      <img src="${dataUrl}" alt="PACEBASE Run Summary Card" class="share-preview-img" />
+      <p class="small dim" style="margin:8px 0;">Long-press image on mobile or tap Download to save &amp; share.</p>
+      <a class="btn btn-primary btn-block" href="${dataUrl}" download="pacebase-run-${esc(run.date)}.png">Download PNG Card</a>
+    `);
+    document.getElementById('scClose').onclick = closeModal;
+  }
+
   function renderTrendSvg(trend, unit) {
     const maxKm = Math.max(5, ...trend.map((t) => t.km));
     const w = 360;
-    const h = 120;
+    const h = 108;
     const barW = 36;
     const gap = 20;
     const bars = trend.map((t, i) => {
       const x = 18 + i * (barW + gap);
-      const bh = Math.max(3, Math.round((t.km / maxKm) * 74));
-      const y = 92 - bh;
+      const bh = Math.max(3, Math.round((t.km / maxKm) * 64));
+      const y = 80 - bh;
       const valLabel = unit === 'mi' ? (t.km * 0.621371).toFixed(1) : t.km.toFixed(1);
       return `
         <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="6" fill="${t.km > 0 ? '#c6ff00' : '#262c34'}" />
-        <text x="${x + barW / 2}" y="${y - 5}" text-anchor="middle" fill="#9aa4b2" font-size="9">${t.km > 0 ? valLabel : ''}</text>
-        <text x="${x + barW / 2}" y="110" text-anchor="middle" fill="#6e7886" font-size="9.5">${esc(t.label)}</text>
+        <text x="${x + barW / 2}" y="${y - 4}" text-anchor="middle" fill="#9aa4b2" font-size="9">${t.km > 0 ? valLabel : ''}</text>
+        <text x="${x + barW / 2}" y="98" text-anchor="middle" fill="#6e7886" font-size="9.5">${esc(t.label)}</text>
       `;
     }).join('');
     return `<div class="chart-wrap"><svg viewBox="0 0 ${w} ${h}" role="img" aria-label="6-week distance trend">${bars}</svg></div>`;
   }
 
-  function openRunModal(editId = null) {
+  function openRunModal(editId = null, prefill = null) {
     const existing = editId ? state.runs.find((r) => r.id === editId) : null;
-    const today = PaceAnalytics.toIsoDate(new Date());
-    const dMin = existing ? Math.floor(existing.durationSec / 60) : '';
-    const dSec = existing ? existing.durationSec % 60 : '';
+    const today = PaceAnalytics.getLocalTodayYmd(new Date(), state.profile.timezone);
+    const dMin = existing ? Math.floor(existing.durationSec / 60) : (prefill && prefill.durationMin != null ? prefill.durationMin : '');
+    const dSec = existing ? existing.durationSec % 60 : (prefill && prefill.durationSec != null ? prefill.durationSec : 0);
+    const distVal = existing ? existing.distanceKm : (prefill && prefill.distanceKm != null ? prefill.distanceKm : '');
+    const typeVal = existing ? existing.runType : (prefill && prefill.runType ? prefill.runType : 'Easy run');
+    const shoeVal = existing ? (existing.shoeId || '') : '';
 
     openModal(`
-      <h2 style="margin:0 0 12px;">${existing ? 'Edit Manual Run' : 'Log Manual Run'}</h2>
+      <h2 style="margin:0 0 10px;font-size:18px;">${existing ? 'Edit Manual Run' : 'Log Manual Run'}</h2>
       <form id="runForm" class="stack">
         <div class="form-grid">
           <div class="field">
@@ -997,26 +1309,35 @@
           <div class="field">
             <label for="rfType">Run type</label>
             <select id="rfType">
-              ${['Easy run', 'Long run', 'Tempo / progression', 'Race / time trial', 'Recovery jog', 'Treadmill'].map((t) => `<option value="${t}" ${existing && existing.runType === t ? 'selected' : ''}>${t}</option>`).join('')}
+              ${['Easy run', 'Long run', 'Tempo / progression', 'Race / time trial', 'Recovery jog', 'Treadmill'].map((t) => `<option value="${t}" ${typeVal === t ? 'selected' : ''}>${t}</option>`).join('')}
             </select>
           </div>
           <div class="field">
             <label for="rfDist">Distance (km)</label>
-            <input id="rfDist" type="number" step="0.01" min="0.1" max="250" value="${existing ? existing.distanceKm : ''}" required />
+            <input id="rfDist" type="number" step="0.01" min="0.1" max="250" value="${distVal}" required />
           </div>
           <div class="field">
-            <label for="rfEffort">Perceived effort 1–10 (optional)</label>
+            <label for="rfEffort">Effort 1–10 (optional)</label>
             <input id="rfEffort" type="number" min="1" max="10" value="${existing && existing.effort ? existing.effort : ''}" />
           </div>
           <div class="field">
-            <label for="rfMin">Duration — Minutes</label>
+            <label for="rfMin">Minutes</label>
             <input id="rfMin" type="number" min="0" max="2000" value="${dMin}" required />
           </div>
           <div class="field">
-            <label for="rfSec">Duration — Seconds</label>
-            <input id="rfSec" type="number" min="0" max="59" value="${dSec !== '' ? dSec : 0}" required />
+            <label for="rfSec">Seconds</label>
+            <input id="rfSec" type="number" min="0" max="59" value="${dSec}" required />
           </div>
         </div>
+        ${state.shoes.length > 0 ? `
+          <div class="field">
+            <label for="rfShoe">Shoe / Gear (optional)</label>
+            <select id="rfShoe">
+              <option value="">None selected</option>
+              ${state.shoes.map((sh) => `<option value="${esc(sh.id)}" ${shoeVal === sh.id ? 'selected' : ''}>${esc(sh.name)}</option>`).join('')}
+            </select>
+          </div>
+        ` : ''}
         <div class="field">
           <label for="rfNotes">Notes (optional)</label>
           <textarea id="rfNotes" placeholder="How did it feel?">${esc(existing ? existing.notes : '')}</textarea>
@@ -1036,6 +1357,7 @@
       const secs = parseInt(document.getElementById('rfSec').value, 10) || 0;
       const durationSec = mins * 60 + secs;
       const effortVal = document.getElementById('rfEffort').value;
+      const shoeEl = document.getElementById('rfShoe');
       if (!(distanceKm > 0) || distanceKm > 250) return showToast('Enter a valid distance between 0.1 and 250 km.');
       if (!(durationSec > 0)) return showToast('Enter a valid duration greater than 0 seconds.');
 
@@ -1047,6 +1369,7 @@
         distanceKm: Math.round(distanceKm * 100) / 100,
         durationSec,
         effort: effortVal ? Math.max(1, Math.min(10, parseInt(effortVal, 10))) : null,
+        shoeId: shoeEl ? shoeEl.value : '',
         notes: document.getElementById('rfNotes').value.trim()
       };
 
@@ -1058,20 +1381,20 @@
       state.runs.sort((a, b) => (a.date < b.date ? 1 : -1));
       persist();
       closeModal();
-      renderActivity();
+      if (currentView === 'home') renderHome(); else renderActivity();
       showToast(existing ? 'Run updated.' : 'Manual run saved.');
     };
   }
 
   function openFatigueModal() {
     openModal(`
-      <h2 style="margin:0 0 8px;">Recovery & Fatigue Check-in</h2>
-      <p class="muted small" style="margin:0 0 12px;">Optional check-in saved locally on your device. Only shared with Coach Cairo if you enable it in Settings.</p>
+      <h2 style="margin:0 0 6px;font-size:18px;">Recovery &amp; Fatigue Check-in</h2>
+      <p class="muted small" style="margin:0 0 10px;">Saved locally. Only shared with Coach Cairo if enabled in Settings.</p>
       <form id="fatForm" class="stack">
         <div class="field">
-          <label for="fatLevel">How fatigued do you feel today? (1 = fresh, 5 = very tired)</label>
+          <label for="fatLevel">How fatigued do you feel today?</label>
           <select id="fatLevel">
-            <option value="1">1 — Fresh & rested</option>
+            <option value="1">1 — Fresh &amp; rested</option>
             <option value="2">2 — Good</option>
             <option value="3" selected>3 — Moderate</option>
             <option value="4">4 — Tired / heavy legs</option>
@@ -1084,7 +1407,7 @@
         </div>
         <div class="row-between">
           <button type="button" class="btn" id="fatCancel">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save Check-in</button>
+          <button type="submit" class="btn btn-primary">Save</button>
         </div>
       </form>
     `);
@@ -1093,26 +1416,27 @@
       e.preventDefault();
       state.fatigueCheckins.unshift({
         id: `fat-${Date.now()}`,
-        date: PaceAnalytics.toIsoDate(new Date()),
+        date: PaceAnalytics.getLocalTodayYmd(new Date(), state.profile.timezone),
         level: parseInt(document.getElementById('fatLevel').value, 10),
         notes: document.getElementById('fatNotes').value.trim()
       });
-      persist();
-      closeModal();
-      showToast('Fatigue check-in saved.');
+      persist(); closeModal(); showToast('Fatigue check-in saved.');
     };
   }
 
   // ---------------- COACH CAIRO ----------------
   function renderCoach() {
     const el = document.getElementById('view-coach');
-    const summary = PaceAnalytics.computeSummary(state.runs);
+    const now = new Date();
+    const tz = state.profile.timezone;
+    const summary = PaceAnalytics.computeSummary(state.runs, now, tz);
+    const periods = PaceAnalytics.computePeriodSummaries(state.runs, now, tz);
     const prs = PaceAnalytics.computePersonalRecords(state.runs);
-    const ctx = PaceCoach.buildAuthorisedContext(state, summary, prs);
+    const ctx = PaceCoach.buildAuthorisedContext(state, summary, prs, periods);
     const hasBackend = Boolean((state.settings.backendUrl || '').trim());
 
     el.innerHTML = `
-      <div class="card" style="margin-bottom:12px;">
+      <div class="card card-compact" style="margin-bottom:10px;">
         <div class="row-between">
           <div>
             <p class="card-label">Powered by K-Intelligence</p>
@@ -1120,24 +1444,20 @@
           </div>
           <span class="badge ${hasBackend ? 'ok' : 'warn'}">${hasBackend ? 'Backend Set' : 'Not Connected'}</span>
         </div>
-        <div class="small muted" style="margin-top:6px;">
-          Authorised fields sent: <strong>${ctx.sharedFields.length ? esc(ctx.sharedFields.join(', ')) : 'none'}</strong>. Control sharing in Settings.
-        </div>
-        <div class="notice small" style="margin-top:10px;">
-          Coach Cairo cannot diagnose medical conditions. Severe swelling, deformity, inability to bear weight, a locked knee, or a hot/red knee with fever require urgent medical assessment.
+        <div class="small muted" style="margin-top:4px;">Authorised fields: <strong>${ctx.sharedFields.length ? esc(ctx.sharedFields.join(', ')) : 'none'}</strong></div>
+        <div class="small dim" style="margin-top:3px;">${ctx.runHistoryAccess === 'disabled_by_user'
+          ? 'Privacy active: Run history &amp; Week/Month/Year totals are NOT shared with Coach Cairo.'
+          : 'Includes compact Week / Month / Year totals (manual logs only).'}</div>
+        <div class="notice small" style="margin-top:8px;">
+          Not a medical professional. Severe swelling, deformity, inability to bear weight, a locked knee, or a hot/red knee with fever require urgent medical assessment.
         </div>
       </div>
 
-      <div class="card">
+      <div class="card card-compact">
         <div class="chat-log" id="chatLog">
-          ${state.coachHistory.length === 0 ? `
-            <div class="bubble system">Ask about your current plan, recent runs, pacing, or recovery. ${hasBackend ? '' : '(Live AI requires connecting pacebase-api in Settings — no mock replies are shown.)'}</div>
-          ` : state.coachHistory.map((m) => `
-            <div class="bubble ${esc(m.role)}">${esc(m.text)}</div>
-          `).join('')}
+          ${state.coachHistory.length === 0 ? `<div class="bubble system">Ask about your plan, recent runs, pacing, or recovery. ${hasBackend ? '' : '(Live AI requires connecting pacebase-api in Settings.)'}</div>` : state.coachHistory.map((m) => `<div class="bubble ${esc(m.role)}">${esc(m.text)}</div>`).join('')}
         </div>
-
-        <form id="coachForm" class="row" style="margin-top:12px;flex-wrap:nowrap;">
+        <form id="coachForm" class="row" style="margin-top:10px;flex-wrap:nowrap;">
           <input id="coachInput" type="text" placeholder="Ask Coach Cairo..." autocomplete="off" />
           <button type="submit" class="btn btn-primary" style="flex-shrink:0;">Send</button>
         </form>
@@ -1146,7 +1466,6 @@
 
     const log = document.getElementById('chatLog');
     log.scrollTop = log.scrollHeight;
-
     document.getElementById('coachForm').onsubmit = async (e) => {
       e.preventDefault();
       const input = document.getElementById('coachInput');
@@ -1154,20 +1473,15 @@
       if (!text) return;
       input.value = '';
       state.coachHistory.push({ role: 'user', text, ts: new Date().toISOString() });
-      persist();
-      renderCoach();
-
+      persist(); renderCoach();
       const res = await PaceCoach.sendMessage(state.settings.backendUrl, text, ctx, state.coachHistory);
       if (res.ok) {
         state.coachHistory.push({ role: 'coach', text: res.reply, ts: new Date().toISOString() });
-        if (res.proposedPlanChange) {
-          state.pendingPlanProposal = res.proposedPlanChange;
-        }
+        if (res.proposedPlanChange) state.pendingPlanProposal = res.proposedPlanChange;
       } else {
         state.coachHistory.push({ role: 'system', text: `${res.code}: ${res.message}`, ts: new Date().toISOString() });
       }
-      persist();
-      renderCoach();
+      persist(); renderCoach();
     };
   }
 
@@ -1179,15 +1493,15 @@
 
     el.innerHTML = `
       <div class="stack">
-        <div class="card">
-          <p class="card-label">Profile & Display</p>
+        <div class="card card-compact">
+          <p class="card-label">Profile &amp; Display</p>
           <div class="form-grid">
             <div class="field">
               <label for="stName">Name</label>
               <input id="stName" type="text" value="${esc(state.profile.name)}" />
             </div>
             <div class="field">
-              <label for="stUnits">Distance Units</label>
+              <label for="stUnits">Units</label>
               <select id="stUnits">
                 <option value="km" ${s.units === 'km' ? 'selected' : ''}>Kilometres (km)</option>
                 <option value="mi" ${s.units === 'mi' ? 'selected' : ''}>Miles (mi)</option>
@@ -1202,49 +1516,42 @@
               <input id="stAccent" type="text" value="${esc(s.accentColor)}" placeholder="#c6ff00" />
             </div>
           </div>
-          <div class="toggle-row" style="margin-top:8px;">
+          <div class="toggle-row" style="margin-top:6px;">
             <span class="small">Age-appropriate conservative mode (under 18)</span>
             <input type="checkbox" id="stMinor" ${state.profile.isMinor ? 'checked' : ''} />
           </div>
-          <button class="btn btn-primary btn-sm" style="margin-top:10px;" id="stSaveProfile">Save Profile</button>
+          <button class="btn btn-primary btn-sm" style="margin-top:8px;" id="stSaveProfile">Save Profile</button>
         </div>
 
-        <div class="card">
-          <p class="card-label">Backend Connection (Separate Worker)</p>
-          <p class="muted small" style="margin:0 0 8px;">Leave blank for offline/local-only mode. Point to your dedicated <code>pacebase-api</code> Cloudflare Worker URL once deployed. Never paste API keys here.</p>
+        <div class="card card-compact">
+          <p class="card-label">Backend Connection (pacebase-api)</p>
           <div class="field">
-            <label for="stBackend">pacebase-api URL</label>
+            <label for="stBackend">Cloudflare Worker URL (never paste API keys here)</label>
             <input id="stBackend" type="url" value="${esc(s.backendUrl)}" placeholder="https://pacebase-api.your-subdomain.workers.dev" />
           </div>
-          <button class="btn btn-sm btn-primary" style="margin-top:10px;" id="stSaveBackend">Save Worker URL</button>
+          <button class="btn btn-sm btn-primary" style="margin-top:8px;" id="stSaveBackend">Save URL</button>
         </div>
 
-        <div class="card">
-          <p class="card-label">Coach Cairo Privacy & Context Permissions</p>
+        <div class="card card-compact">
+          <p class="card-label">Coach Cairo Privacy &amp; Context</p>
           <div class="toggle-row"><span class="small">Share name</span><input type="checkbox" data-perm="shareName" ${perms.shareName ? 'checked' : ''} /></div>
-          <div class="toggle-row"><span class="small">Share goal & active plan</span><input type="checkbox" data-perm="shareGoalAndPlan" ${perms.shareGoalAndPlan ? 'checked' : ''} /></div>
-          <div class="toggle-row"><span class="small">Share recent manual runs (last 5 + summary)</span><input type="checkbox" data-perm="shareRecentRuns" ${perms.shareRecentRuns ? 'checked' : ''} /></div>
+          <div class="toggle-row"><span class="small">Share goal &amp; active plan</span><input type="checkbox" data-perm="shareGoalAndPlan" ${perms.shareGoalAndPlan ? 'checked' : ''} /></div>
+          <div class="toggle-row"><span class="small">Share manual runs &amp; Week/Month/Year summaries</span><input type="checkbox" data-perm="shareRecentRuns" ${perms.shareRecentRuns ? 'checked' : ''} /></div>
           <div class="toggle-row"><span class="small">Share personal records</span><input type="checkbox" data-perm="sharePersonalRecords" ${perms.sharePersonalRecords ? 'checked' : ''} /></div>
           <div class="toggle-row"><span class="small">Share fatigue check-ins</span><input type="checkbox" data-perm="shareFatigue" ${perms.shareFatigue ? 'checked' : ''} /></div>
-          <div class="toggle-row"><span class="small">Share disclosed physical limitations</span><input type="checkbox" data-perm="shareLimitations" ${perms.shareLimitations ? 'checked' : ''} /></div>
+          <div class="toggle-row"><span class="small">Share physical limitations</span><input type="checkbox" data-perm="shareLimitations" ${perms.shareLimitations ? 'checked' : ''} /></div>
         </div>
 
-        <div class="card">
-          <p class="card-label">Local Data, Backup & Restore</p>
-          <p class="muted small" style="margin:0 0 10px;">Data is stored locally on this device (schema v${PaceStorage.SCHEMA_VERSION}). No cloud sync is active in V1.</p>
-          <div class="row">
-            <button class="btn btn-sm btn-primary" id="btnExport">Export JSON Backup</button>
+        <div class="card card-compact">
+          <p class="card-label">Local Backup &amp; Restore</p>
+          <div class="row" style="margin-top:6px;">
+            <button class="btn btn-sm btn-primary" id="btnExport">Export JSON</button>
             <label class="btn btn-sm" style="cursor:pointer;">
               Import Backup
               <input type="file" id="importFile" accept="application/json,.json" hidden />
             </label>
-            <button class="btn btn-sm btn-danger" id="btnResetAll">Reset All Data</button>
+            <button class="btn btn-sm btn-danger" id="btnResetAll">Reset</button>
           </div>
-        </div>
-
-        <div class="small dim" style="text-align:center;padding:8px 0;">
-          PACEBASE V1 • Your run. Your pace. Your journey.<br />
-          Meet Coach Cairo — Powered by K-Intelligence • A K-Apps Studio product.
         </div>
       </div>
     `;
@@ -1257,30 +1564,18 @@
       state.profile.isMinor = document.getElementById('stMinor').checked;
       state.settings.units = document.getElementById('stUnits').value;
       const acc = document.getElementById('stAccent').value.trim();
-      if (/^#[0-9a-f]{6}$/i.test(acc)) {
-        state.settings.accentColor = acc;
-        applyAccent(acc);
-      }
-      persist();
-      showToast('Profile saved.');
+      if (/^#[0-9a-f]{6}$/i.test(acc)) { state.settings.accentColor = acc; applyAccent(acc); }
+      persist(); showToast('Profile saved.');
     };
 
     document.getElementById('stSaveBackend').onclick = () => {
       const raw = document.getElementById('stBackend').value.trim();
-      if (raw && !/^https:\/\//i.test(raw) && !/^http:\/\/localhost/i.test(raw)) {
-        return showToast('Use an https:// URL for your Cloudflare Worker.');
-      }
-      state.settings.backendUrl = raw;
-      persist();
-      renderSettings();
-      showToast(raw ? 'Worker URL saved.' : 'Switched to Local Mode.');
+      if (raw && !/^https:\/\//i.test(raw) && !/^http:\/\/localhost/i.test(raw)) return showToast('Use an https:// URL for your Cloudflare Worker.');
+      state.settings.backendUrl = raw; persist(); renderSettings(); showToast(raw ? 'Worker URL saved.' : 'Switched to Local Mode.');
     };
 
     el.querySelectorAll('[data-perm]').forEach((cb) => {
-      cb.onchange = () => {
-        state.settings.aiContextPermissions[cb.getAttribute('data-perm')] = cb.checked;
-        persist();
-      };
+      cb.onchange = () => { state.settings.aiContextPermissions[cb.getAttribute('data-perm')] = cb.checked; persist(); };
     });
 
     document.getElementById('btnExport').onclick = () => {
@@ -1288,7 +1583,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `pacebase-backup-${PaceAnalytics.toIsoDate(new Date())}.json`;
+      a.download = `pacebase-backup-${PaceAnalytics.getLocalTodayYmd(new Date(), state.profile.timezone)}.json`;
       a.click();
       URL.revokeObjectURL(url);
       showToast('Backup exported.');
@@ -1302,48 +1597,27 @@
         const res = PaceStorage.validateAndParseBackup(reader.result);
         if (!res.ok) return showToast(res.error);
         if (!confirm('Replace current local data with this backup?')) return;
-        state = res.state;
-        applyAccent(state.settings.accentColor);
-        persist();
-        renderSettings();
+        state = res.state; applyAccent(state.settings.accentColor); persist(); renderSettings();
         showToast(res.droppedRuns ? `Restored (${res.droppedRuns} invalid runs skipped).` : 'Backup restored.');
       };
       reader.readAsText(file);
     };
 
     document.getElementById('btnResetAll').onclick = () => {
-      if (!confirm('Delete all local PACEBASE data on this device? Export a backup first if you want to keep it.')) return;
-      state = PaceStorage.resetAll();
-      onbStep = 1;
-      updateStatusPills();
-      showOnboarding();
-      showToast('All local data cleared.');
+      if (!confirm('Delete all local PACEBASE data on this device?')) return;
+      state = PaceStorage.resetAll(); onbStep = 1; updateStatusPills(); showOnboarding(); showToast('All local data cleared.');
     };
   }
 
-  // ---------------- BOOT ----------------
   function init() {
     applyAccent(state.settings.accentColor);
     updateStatusPills();
-
-    document.querySelectorAll('[data-nav]').forEach((btn) => {
-      btn.onclick = () => navigate(btn.getAttribute('data-nav'));
-    });
-    document.getElementById('modalBackdrop').onclick = (e) => {
-      if (e.target.id === 'modalBackdrop') closeModal();
-    };
+    document.querySelectorAll('[data-nav]').forEach((btn) => { btn.onclick = () => navigate(btn.getAttribute('data-nav')); });
+    document.getElementById('modalBackdrop').onclick = (e) => { if (e.target.id === 'modalBackdrop') closeModal(); };
     window.addEventListener('online', updateStatusPills);
     window.addEventListener('offline', updateStatusPills);
-
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./service-worker.js').catch(() => {});
-    }
-
-    if (!state.onboarded || !state.profile.name) {
-      showOnboarding();
-    } else {
-      renderHome();
-    }
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+    if (!state.onboarded || !state.profile.name) showOnboarding(); else renderHome();
   }
 
   init();
