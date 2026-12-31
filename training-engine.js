@@ -10,6 +10,7 @@
   const DAYS_ORDER = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
   const DISTANCES = {
+    'none': { km: null, label: 'No specific goal (just run)', category: 'general', minSafeWeeks: 0, goals: [] },
     '5K': { km: 5, label: '5K', category: 'road', minSafeWeeks: 4, goals: ['complete', 'sub-35', 'sub-30', 'sub-25', 'sub-22', 'sub-20', 'custom'] },
     '10K': { km: 10, label: '10K', category: 'road', minSafeWeeks: 6, goals: ['complete', 'sub-60', 'sub-55', 'sub-50', 'sub-45', 'sub-40', 'custom'] },
     '15K': { km: 15, label: '15K', category: 'road', minSafeWeeks: 8, goals: ['complete', 'sub-95', 'sub-85', 'sub-75', 'sub-68', 'custom'] },
@@ -88,7 +89,8 @@
     return `${m}:${String(s).padStart(2, '0')}`;
   }
 
-  function formatGoalLabel(goalTarget, customMinutes) {
+  function formatGoalLabel(goalTarget, customMinutes, goalDistance) {
+    if (!goalDistance || goalDistance === 'none') return 'Just running';
     if (!goalTarget || goalTarget === 'complete') return 'Complete comfortably';
     if (goalTarget === 'custom') {
       return customMinutes ? `Target ${customMinutes} min` : 'Custom goal';
@@ -100,7 +102,8 @@
   function assessPlanReadiness(profile) {
     const warnings = [];
     const missing = [];
-    const distInfo = DISTANCES[profile.goalDistance] || DISTANCES['10K'];
+    const hasRaceGoal = Boolean(profile.goalDistance && profile.goalDistance !== 'none' && DISTANCES[profile.goalDistance]);
+    const distInfo = hasRaceGoal ? DISTANCES[profile.goalDistance] : DISTANCES['none'];
 
     if (profile.planMode !== 'exercise_only') {
       if (!profile.experience) missing.push('running experience');
@@ -114,7 +117,7 @@
       }
     }
 
-    if (profile.raceDate) {
+    if (hasRaceGoal && profile.raceDate) {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       const race = new Date(profile.raceDate + 'T00:00:00');
@@ -350,8 +353,8 @@
       weekNumber: 1,
       durationDays,
       durationLabel: profile.planDuration === 'ongoing' ? 'Ongoing (until stopped)' : `${durationDays} days`,
-      goalDistance: profile.goalDistance,
-      goalLabel: formatGoalLabel(profile.goalTarget, profile.customGoalMinutes),
+      goalDistance: profile.goalDistance || 'none',
+      goalLabel: formatGoalLabel(profile.goalTarget, profile.customGoalMinutes, profile.goalDistance || 'none'),
       planMode: profile.planMode || 'running_only',
       weeklyTargetKm: weeklyKm,
       easyPaceSecPerKm: estimateEasyPaceSecPerKm(profile),

@@ -56,8 +56,11 @@
     }
     if (perms.shareGoalAndPlan) {
       ctx.experience = state.profile.experience || null;
-      ctx.goalDistance = state.profile.goalDistance || null;
-      ctx.goalTarget = state.profile.goalTarget || null;
+      const rawDist = state.profile.goalDistance || 'none';
+      const hasRaceGoal = rawDist !== 'none';
+      ctx.goalDistance = hasRaceGoal ? rawDist : null;
+      ctx.goalTarget = hasRaceGoal ? (state.profile.goalTarget || null) : null;
+      ctx.runningFocus = hasRaceGoal ? 'race_goal' : 'general_running_no_race_goal';
       ctx.planMode = state.profile.planMode || null;
       if (state.plan) {
         ctx.activePlan = {

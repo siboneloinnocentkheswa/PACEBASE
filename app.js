@@ -323,7 +323,7 @@
             <p class="card-label">${esc(greeting.period)} check-in</p>
             <h2 class="hero-greeting">${esc(greeting.text)}</h2>
             <div class="row" style="gap:5px;">
-              <span class="badge accent">${esc(state.profile.goalDistance)} • ${esc(PaceTraining.formatGoalLabel(state.profile.goalTarget, state.profile.customGoalMinutes))}</span>
+              <span class="badge accent">${esc(state.profile.goalDistance && state.profile.goalDistance !== 'none' ? `${state.profile.goalDistance} • ${PaceTraining.formatGoalLabel(state.profile.goalTarget, state.profile.customGoalMinutes, state.profile.goalDistance)}` : `Just running • ${state.profile.planDuration === 'ongoing' ? 'Ongoing' : `${state.profile.planDuration} days`}`)}</span>
               ${plan ? `<span class="badge ${plan.status === 'active' ? 'ok' : 'warn'}">${esc(plan.status)}</span>` : ''}
             </div>
           </div>
@@ -483,7 +483,7 @@
         <div class="card-head">
           <div>
             <p class="card-label">Deterministic Training Engine</p>
-            <h2 class="card-title">${plan ? `${esc(plan.goalDistance)} Plan — Week ${plan.weekNumber}` : 'No Active Plan'}</h2>
+            <h2 class="card-title">${plan ? `${esc(!plan.goalDistance || plan.goalDistance === 'none' ? 'General Running' : plan.goalDistance)} Plan — Week ${plan.weekNumber}` : 'No Active Plan'}</h2>
             <div class="small muted">${plan ? `${esc(plan.durationLabel)} • ${esc(plan.planMode.replace(/_/g, ' '))} • ${esc(PaceAnalytics.formatDistance(plan.weeklyTargetKm, unit))}/wk` : 'Create a flexible schedule tailored to your preferences.'}</div>
           </div>
           ${plan ? `<span class="badge ${plan.status === 'active' ? 'ok' : 'warn'}">${esc(plan.status)}</span>` : ''}
@@ -648,16 +648,16 @@
             </select>
           </div>
           <div class="field">
-            <label for="peDist">Goal Distance</label>
+            <label for="peDist">Goal / Distance (optional)</label>
             <select id="peDist">
-              ${Object.keys(PaceTraining.DISTANCES).map((d) => `<option value="${d}" ${p.goalDistance === d ? 'selected' : ''}>${PaceTraining.DISTANCES[d].label}</option>`).join('')}
+              ${Object.keys(PaceTraining.DISTANCES).map((d) => `<option value="${d}" ${(p.goalDistance || 'none') === d ? 'selected' : ''}>${PaceTraining.DISTANCES[d].label}</option>`).join('')}
             </select>
           </div>
-          <div class="field">
+          <div class="field" id="peGoalField" style="${!p.goalDistance || p.goalDistance === 'none' ? 'display:none;' : ''}">
             <label for="peGoal">Goal Target</label>
             <input id="peGoal" type="text" value="${esc(p.goalTarget)}" placeholder="complete, sub-60, sub-50, custom" />
           </div>
-          <div class="field">
+          <div class="field" id="peRaceDateField" style="${!p.goalDistance || p.goalDistance === 'none' ? 'display:none;' : ''}">
             <label for="peRaceDate">Race Date (optional)</label>
             <input id="peRaceDate" type="date" value="${esc(p.raceDate)}" />
           </div>
@@ -714,15 +714,22 @@
     const m = document.getElementById('modalContent');
     m.querySelectorAll('[data-pe-day]').forEach((b) => (b.onclick = () => b.classList.toggle('active')));
     m.querySelectorAll('[data-pe-time]').forEach((b) => (b.onclick = () => b.classList.toggle('active')));
+    const peDistEl = document.getElementById('peDist');
+    const toggleRaceFields = () => {
+      const show = peDistEl.value !== 'none';
+      document.getElementById('peGoalField').style.display = show ? '' : 'none';
+      document.getElementById('peRaceDateField').style.display = show ? '' : 'none';
+    };
+    peDistEl.onchange = toggleRaceFields;
     document.getElementById('peCancel').onclick = closeModal;
     document.getElementById('pePropose').onclick = () => {
       const updated = {
         ...state.profile,
         experience: document.getElementById('peExp').value,
         planMode: document.getElementById('peMode').value,
-        goalDistance: document.getElementById('peDist').value,
-        goalTarget: document.getElementById('peGoal').value.trim() || 'complete',
-        raceDate: document.getElementById('peRaceDate').value,
+        goalDistance: peDistEl.value,
+        goalTarget: peDistEl.value === 'none' ? '' : (document.getElementById('peGoal').value.trim() || 'complete'),
+        raceDate: peDistEl.value === 'none' ? '' : document.getElementById('peRaceDate').value,
         planDuration: document.getElementById('peDuration').value,
         longestComfortableKm: parseFloat(document.getElementById('peLongest').value) || null,
         frequencyPerWeek: Math.max(1, Math.min(7, parseInt(document.getElementById('peFreq').value, 10) || 3)),

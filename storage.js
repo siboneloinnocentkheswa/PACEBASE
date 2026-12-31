@@ -13,8 +13,8 @@
       profile: {
         name: '',
         experience: '',
-        goalDistance: '10K',
-        goalTarget: 'complete',
+        goalDistance: 'none',
+        goalTarget: '',
         customGoalMinutes: null,
         raceDate: '',
         longestComfortableKm: null,
