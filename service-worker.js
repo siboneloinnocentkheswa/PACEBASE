@@ -1,5 +1,5 @@
-/* PACEBASE V1.3 — Safe App-Shell Service Worker */
-const CACHE_NAME = 'pacebase-shell-v1.3.0';
+/* PACEBASE V1.4 — Safe App-Shell Service Worker (excludes heavy video assets) */
+const CACHE_NAME = 'pacebase-shell-v1.4.0';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const SHELL_ASSETS = [
   './training-engine.js',
   './analytics.js',
   './exercise-library.js',
+  './exercise-player.js',
   './race-client.js',
   './coach-client.js',
   './app.js',

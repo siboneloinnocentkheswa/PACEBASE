@@ -1,7 +1,7 @@
-/* PACEBASE V1.3 — Main Application Controller
+/* PACEBASE V1.4 — Main Application Controller
  * K-Apps Studio | Coach Cairo powered by K-Intelligence
- * V1.3 adds Week | Month | Year running summaries across Home, My Runs,
- * and Coach Cairo's authorised context (preserving all V1.2 features).
+ * V1.4 replaces flat SVG exercise demos with a reusable pre-rendered 3D
+ * video player & asset management architecture (no Three.js).
  */
 (function () {
   let state = PaceStorage.load();
@@ -15,10 +15,6 @@
 
   // Exercise player state
   let activeExerciseId = null;
-  let playerPlaying = true;
-  let playerSpeed = 'normal'; // normal | slow
-  let phaseIndex = 0;
-  let phaseInterval = null;
   let restRemaining = 0;
   let restInterval = null;
 
@@ -85,7 +81,7 @@
 
   function stopExerciseTimers() {
     if (restInterval) { clearInterval(restInterval); restInterval = null; }
-    if (phaseInterval) { clearInterval(phaseInterval); phaseInterval = null; }
+    if (typeof PaceExercisePlayer !== 'undefined') PaceExercisePlayer.destroyActive();
   }
 
   function openModal(html) {
@@ -550,17 +546,22 @@
       <div class="grid grid-2">
         ${exercises.map((ex) => {
           const doneCount = state.exerciseCompletions.filter((c) => c.exerciseId === ex.id).length;
+          const assetBadge = PaceExercises.getAssetBadge(ex);
+          const isReady = assetBadge.cls === 'ok';
           return `
             <div class="card card-compact">
-              <div class="row-between">
+              <div class="row-between" style="gap:6px;">
                 <strong>${esc(ex.name)}</strong>
                 <span class="badge">${esc(ex.difficulty)}</span>
               </div>
-              <div class="small muted" style="margin:4px 0;">Muscles: ${esc(ex.primaryMuscles.join(', '))}</div>
+              <div class="row" style="gap:5px;margin-top:5px;">
+                <span class="badge ${esc(assetBadge.cls)}">${esc(assetBadge.label)}</span>
+              </div>
+              <div class="small muted" style="margin:5px 0 3px;">Muscles: ${esc(ex.primaryMuscles.join(', '))}</div>
               <div class="small dim">${ex.suggestedSets} sets • ${esc(ex.suggestedReps)} • Rest ${ex.suggestedRestSec}s</div>
               <div class="row-between" style="margin-top:10px;">
                 <span class="small dim">${doneCount} done</span>
-                <button class="btn btn-sm btn-primary" data-open-ex="${esc(ex.id)}">Play Demo</button>
+                <button class="btn btn-sm btn-primary" data-open-ex="${esc(ex.id)}">${isReady ? 'Play 3D Demo' : 'Open Guide'}</button>
               </div>
             </div>
           `;
@@ -737,25 +738,33 @@
     };
   }
 
-  // ---------------- EXERCISE PLAYER (LIVE PHASE + TEMPO CONTROL) ----------------
-  function startPhaseCycle(ex) {
-    if (phaseInterval) clearInterval(phaseInterval);
-    if (!playerPlaying || !ex.livePhases || ex.livePhases.length === 0) return;
-    const stepMs = Math.round(((ex.baseCycleMs || 2800) * (playerSpeed === 'slow' ? 1.5 : 1)) / ex.livePhases.length);
-    phaseInterval = setInterval(() => {
-      phaseIndex = (phaseIndex + 1) % ex.livePhases.length;
-      const pill = document.getElementById('livePhaseLabel');
-      if (pill) pill.textContent = ex.livePhases[phaseIndex];
-    }, stepMs);
-  }
-
+  // ---------------- REUSABLE 3D EXERCISE PLAYER ----------------
   function openExercisePlayer(exId) {
     stopExerciseTimers();
     activeExerciseId = exId;
-    playerPlaying = true;
-    phaseIndex = 0;
     restRemaining = 0;
     renderExerciseModal();
+  }
+
+  function updateRestBanner() {
+    const box = document.getElementById('exRestBanner');
+    if (!box) return;
+    if (restRemaining <= 0) { box.innerHTML = ''; return; }
+    box.innerHTML = `
+      <div class="notice ok" style="margin-top:8px;">
+        <div class="row-between">
+          <span>Suggested rest: <strong class="tabular">${restRemaining}s</strong> (optional)</span>
+          <div class="row">
+            <button class="btn btn-sm" id="exExtendRest">+15s</button>
+            <button class="btn btn-sm" id="exSkipRest">Skip</button>
+          </div>
+        </div>
+      </div>
+    `;
+    const extBtn = document.getElementById('exExtendRest');
+    if (extBtn) extBtn.onclick = () => { restRemaining += 15; updateRestBanner(); };
+    const skipBtn = document.getElementById('exSkipRest');
+    if (skipBtn) skipBtn.onclick = () => { if (restInterval) clearInterval(restInterval); restInterval = null; restRemaining = 0; updateRestBanner(); };
   }
 
   function renderExerciseModal() {
@@ -764,61 +773,42 @@
     const all = PaceExercises.EXERCISES;
     const idx = all.findIndex((e) => e.id === ex.id);
     const nextEx = all[(idx + 1) % all.length];
-    const currentPhase = (ex.livePhases && ex.livePhases[phaseIndex]) || ex.phases[0];
+    const assetBadge = PaceExercises.getAssetBadge(ex);
 
     openModal(`
-      <div class="row-between" style="margin-bottom:8px;">
+      <div class="row-between" style="margin-bottom:8px;gap:8px;">
         <div>
-          <span class="badge info">Interactive SVG Guide</span>
+          <span class="badge ${esc(assetBadge.cls)}">${esc(assetBadge.label)}</span>
           <h2 style="margin:5px 0 0;font-size:18px;">${esc(ex.name)}</h2>
         </div>
         <button class="btn btn-sm" id="exClose">Close</button>
       </div>
 
-      <div class="demo-stage ${esc(ex.animClass)} ${playerPlaying ? 'anim-running' : 'anim-paused'} ${playerSpeed === 'slow' ? 'speed-slow' : ''}" id="demoStage">
-        <span class="phase-pill" id="livePhaseLabel">${esc(currentPhase)}</span>
-        ${PaceExercises.renderExerciseSvg(ex)}
-        <div class="small muted">Active muscles: <strong style="color:var(--accent);">${esc(ex.primaryMuscles.join(', '))}</strong></div>
-        <div class="row">
-          <button class="btn btn-sm" id="exPlayPause">${playerPlaying ? 'Pause' : 'Play'}</button>
-          <button class="btn btn-sm" id="exSpeedToggle">Speed: ${playerSpeed === 'slow' ? 'Slow' : 'Normal'}</button>
-          <button class="btn btn-sm btn-primary" id="exComplete">Complete</button>
-        </div>
+      <div id="exPlayerMount"></div>
+
+      <div class="row-between" style="margin-top:10px;gap:8px;">
+        <div class="small muted">Muscles: <strong style="color:var(--accent);">${esc(ex.primaryMuscles.join(', '))}</strong></div>
+        <button class="btn btn-sm btn-primary" id="exComplete">Complete Set</button>
       </div>
 
-      ${restRemaining > 0 ? `
-        <div class="notice ok" style="margin-top:8px;">
-          <div class="row-between">
-            <span>Suggested rest: <strong class="tabular">${restRemaining}s</strong> (optional)</span>
-            <div class="row">
-              <button class="btn btn-sm" id="exExtendRest">+15s</button>
-              <button class="btn btn-sm" id="exSkipRest">Skip</button>
-            </div>
-          </div>
-        </div>
-      ` : ''}
+      <div id="exRestBanner"></div>
 
       <div class="stack" style="margin-top:10px;">
+        ${ex.description ? `<p class="small muted" style="margin:0;">${esc(ex.description)}</p>` : ''}
         <div class="small"><strong>Suggested:</strong> ${ex.suggestedSets} sets • ${esc(ex.suggestedReps)} • Rest ~${ex.suggestedRestSec}s (user controlled)</div>
-        <div class="small"><strong>Phases:</strong>${ex.phases.map((ph) => `<div>${esc(ph)}</div>`).join('')}</div>
-        <div class="small"><strong>Cues:</strong>${ex.cues.map((c) => `<div>• ${esc(c)}</div>`).join('')}</div>
+        <div class="small"><strong>Movement phases:</strong>${ex.phases.map((ph) => `<div>${esc(ph)}</div>`).join('')}</div>
+        <div class="small"><strong>Coaching cues:</strong>${ex.cues.map((c) => `<div>• ${esc(c)}</div>`).join('')}</div>
         <div class="small"><strong>Common mistakes:</strong>${ex.commonMistakes.map((m) => `<div>• ${esc(m)}</div>`).join('')}</div>
-        <div class="small"><strong>Easier option:</strong> ${esc(ex.easierAlternative)}</div>
-        <div class="notice small">${esc(ex.safetyNotes)}</div>
+        ${Array.isArray(ex.modifications) && ex.modifications.length ? `<div class="small"><strong>Modifications:</strong>${ex.modifications.map((m) => `<div>• ${esc(m)}</div>`).join('')}</div>` : `<div class="small"><strong>Easier option:</strong> ${esc(ex.easierAlternative)}</div>`}
+        <div class="notice small">${esc(ex.safetyNotes)}<br /><span class="dim">Review status: ${ex.media && ex.media.professionalReviewStatus === 'reviewed' ? 'Reviewed' : 'Not yet medically or professionally reviewed'}.</span></div>
         <button class="btn btn-block" id="exNext">Next: ${esc(nextEx.name)} →</button>
       </div>
     `);
 
-    startPhaseCycle(ex);
+    PaceExercisePlayer.mount(document.getElementById('exPlayerMount'), ex);
+    updateRestBanner();
+
     document.getElementById('exClose').onclick = closeModal;
-    document.getElementById('exPlayPause').onclick = () => {
-      playerPlaying = !playerPlaying;
-      renderExerciseModal();
-    };
-    document.getElementById('exSpeedToggle').onclick = () => {
-      playerSpeed = playerSpeed === 'normal' ? 'slow' : 'normal';
-      renderExerciseModal();
-    };
     document.getElementById('exComplete').onclick = () => {
       state.exerciseCompletions.unshift({
         id: `ex-${Date.now()}`,
@@ -833,14 +823,10 @@
       restInterval = setInterval(() => {
         restRemaining = Math.max(0, restRemaining - 1);
         if (restRemaining === 0 && restInterval) { clearInterval(restInterval); restInterval = null; }
-        if (document.getElementById('modalBackdrop').classList.contains('active')) renderExerciseModal();
+        updateRestBanner();
       }, 1000);
-      renderExerciseModal();
+      updateRestBanner();
     };
-    const extBtn = document.getElementById('exExtendRest');
-    if (extBtn) extBtn.onclick = () => { restRemaining += 15; renderExerciseModal(); };
-    const skipBtn = document.getElementById('exSkipRest');
-    if (skipBtn) skipBtn.onclick = () => { if (restInterval) clearInterval(restInterval); restInterval = null; restRemaining = 0; renderExerciseModal(); };
     document.getElementById('exNext').onclick = () => openExercisePlayer(nextEx.id);
   }
 
