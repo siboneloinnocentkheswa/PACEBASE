@@ -17,7 +17,7 @@
   function detectUrgentRedFlag(text) {
     const s = String(text || '');
     if (RED_FLAG_PATTERNS.some((re) => re.test(s))) return true;
-    if (/\bfever\b/i.test(s) && /\b(hot|red|warm|swollen)\b/i.test(s) && /\bknee|joint\b/i.test(s)) return true;
+    if (/\bfever\b/i.test(s) && /\b(hot|red|warm|swollen)\b/i.test(s) && /\b(knee|joint)\b/i.test(s)) return true;
     return false;
   }
 
@@ -40,7 +40,7 @@
     };
   }
 
-  function buildAuthorisedContext(state, summary, prs, periodSummaries) {
+  function buildAuthorisedContext(state, summary, prs, periodSummaries, pageContext) {
     const perms = (state.settings && state.settings.aiContextPermissions) || {};
     const unit = (state.settings && state.settings.units) || 'km';
     const ctx = {
@@ -118,6 +118,14 @@
     if (perms.shareLimitations && state.profile.limitations) {
       ctx.limitations = state.profile.limitations;
       ctx.sharedFields.push('limitations');
+    }
+    if (pageContext && typeof pageContext === 'object' && pageContext.currentView) {
+      ctx.pageContext = {
+        currentView: String(pageContext.currentView),
+        viewLabel: String(pageContext.viewLabel || pageContext.currentView),
+        ...(pageContext.selectedPeriod ? { selectedPeriod: String(pageContext.selectedPeriod) } : {}),
+        ...(pageContext.activeExerciseName ? { activeExerciseName: String(pageContext.activeExerciseName) } : {})
+      };
     }
     return ctx;
   }

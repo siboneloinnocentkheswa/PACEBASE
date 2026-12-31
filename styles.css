@@ -658,147 +658,6 @@ textarea {
   opacity: 0.82;
 }
 
-/* ===================================================
- * ARTICULATED HUMAN-FIGURE EXERCISE ANIMATIONS
- * Each exercise has distinct biomechanical keyframes
- * =================================================== */
-.demo-stage {
-  position: relative;
-  border-radius: var(--radius);
-  background: radial-gradient(circle at 50% 35%, #1d232b, #0e1115 72%);
-  border: 1px solid var(--border);
-  padding: 14px 12px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  text-align: center;
-}
-
-.figure-svg {
-  width: 220px;
-  height: 175px;
-  overflow: visible;
-}
-
-.anim-paused * {
-  animation-play-state: paused !important;
-}
-
-/* Muscle highlight pulse */
-@keyframes musclePulse {
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 1; }
-}
-.anim-running .muscle-hi {
-  animation: musclePulse 1.4s ease-in-out infinite;
-}
-
-/* 1. SQUAT: hips drop back, knees bend forward, arms counterbalance */
-@keyframes sqPelvis {
-  0%, 100% { transform: translate(0px, 0px); }
-  45%, 55% { transform: translate(-18px, 34px); }
-}
-@keyframes sqTorso {
-  0%, 100% { transform: rotate(6deg); }
-  45%, 55% { transform: rotate(34deg); }
-}
-@keyframes sqArm {
-  0%, 100% { transform: rotate(12deg); }
-  45%, 55% { transform: rotate(-72deg); }
-}
-@keyframes sqThigh {
-  0%, 100% { transform: rotate(2deg); }
-  45%, 55% { transform: rotate(-76deg); }
-}
-@keyframes sqShin {
-  0%, 100% { transform: rotate(0deg); }
-  45%, 55% { transform: rotate(18deg); }
-}
-.ex-squat.anim-running .pelvis-g { animation: sqPelvis 2.8s ease-in-out infinite; }
-.ex-squat.anim-running .torso-g { transform-origin: 0px 0px; animation: sqTorso 2.8s ease-in-out infinite; }
-.ex-squat.anim-running .arm-g { transform-origin: 0px -40px; animation: sqArm 2.8s ease-in-out infinite; }
-.ex-squat.anim-running .thigh-g { transform-origin: 0px 0px; animation: sqThigh 2.8s ease-in-out infinite; }
-.ex-squat.anim-running .shin-g { transform-origin: 0px 34px; animation: sqShin 2.8s ease-in-out infinite; }
-
-/* 2. REVERSE LUNGE: front knee bends, back leg steps back & drops */
-@keyframes lgPelvis {
-  0%, 100% { transform: translate(0px, 0px); }
-  45%, 55% { transform: translate(0px, 24px); }
-}
-@keyframes lgFrontThigh {
-  0%, 100% { transform: rotate(0deg); }
-  45%, 55% { transform: rotate(-58deg); }
-}
-@keyframes lgFrontShin {
-  0%, 100% { transform: rotate(0deg); }
-  45%, 55% { transform: rotate(56deg); }
-}
-@keyframes lgBackThigh {
-  0%, 100% { transform: rotate(0deg); }
-  45%, 55% { transform: rotate(24deg); }
-}
-@keyframes lgBackShin {
-  0%, 100% { transform: rotate(0deg); }
-  45%, 55% { transform: rotate(58deg); }
-}
-.ex-lunge.anim-running .pelvis-g { animation: lgPelvis 2.8s ease-in-out infinite; }
-.ex-lunge.anim-running .f-thigh { transform-origin: 0px 0px; animation: lgFrontThigh 2.8s ease-in-out infinite; }
-.ex-lunge.anim-running .f-shin { transform-origin: 0px 34px; animation: lgFrontShin 2.8s ease-in-out infinite; }
-.ex-lunge.anim-running .b-thigh { transform-origin: 0px 0px; animation: lgBackThigh 2.8s ease-in-out infinite; }
-.ex-lunge.anim-running .b-shin { transform-origin: 0px 34px; animation: lgBackShin 2.8s ease-in-out infinite; }
-
-/* 3. CALF RAISE: whole body lifts onto forefoot, heels rise */
-@keyframes crLift {
-  0%, 100% { transform: translateY(0px); }
-  40%, 58% { transform: translateY(-16px); }
-}
-@keyframes crAnkle {
-  0%, 100% { transform: rotate(0deg); }
-  40%, 58% { transform: rotate(-22deg); }
-}
-.ex-calf.anim-running .cr-body { transform-origin: 105px 146px; animation: crLift 2.4s ease-in-out infinite; }
-.ex-calf.anim-running .cr-foot { transform-origin: 102px 146px; animation: crAnkle 2.4s ease-in-out infinite; }
-
-/* 4. GLUTE BRIDGE: lying on back, hips press straight up */
-@keyframes gbHips {
-  0%, 100% { transform: rotate(0deg); }
-  45%, 58% { transform: rotate(-22deg); }
-}
-@keyframes gbThigh {
-  0%, 100% { transform: rotate(0deg); }
-  45%, 58% { transform: rotate(18deg); }
-}
-.ex-bridge.anim-running .gb-torso { transform-origin: 54px 134px; animation: gbHips 2.6s ease-in-out infinite; }
-.ex-bridge.anim-running .gb-thigh { transform-origin: 104px 134px; animation: gbThigh 2.6s ease-in-out infinite; }
-
-/* 5. FOREARM PLANK: steady horizontal body + subtle breathing */
-@keyframes plankBreath {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-2.5px); }
-}
-.ex-plank.anim-running .plank-body { animation: plankBreath 3.0s ease-in-out infinite; }
-
-/* 6. HIP FLEXOR MOBILITY: half-kneeling gentle forward glide */
-@keyframes hfGlide {
-  0%, 100% { transform: translateX(0px); }
-  45%, 60% { transform: translateX(13px); }
-}
-.ex-hip.anim-running .hf-upper { animation: hfGlide 3.2s ease-in-out infinite; }
-
-/* 7. ANKLE MOBILITY: heel grounded, knee glides toward wall */
-@keyframes ankGlide {
-  0%, 100% { transform: rotate(0deg); }
-  45%, 60% { transform: rotate(18deg); }
-}
-.ex-ankle.anim-running .ank-shin { transform-origin: 108px 146px; animation: ankGlide 2.8s ease-in-out infinite; }
-
-@media (prefers-reduced-motion: reduce) {
-  .anim-running * {
-    animation: none !important;
-  }
-}
-
 /* Chart */
 .chart-wrap {
   width: 100%;
@@ -1021,23 +880,6 @@ textarea {
 .dist-bar > span {
   display: block;
   height: 100%;
-}
-
-.phase-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: var(--accent-dim);
-  border: 1px solid rgba(198, 255, 0, 0.35);
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.demo-stage.speed-slow * {
-  animation-duration: 4.2s !important;
 }
 
 .share-preview-img {
@@ -1275,5 +1117,121 @@ textarea {
   .ex3d-player * {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* ---------------- V1.4.2: Floating Quick Coach Cairo ---------------- */
+.qc-fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 11px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(198, 255, 0, 0.45);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(198, 255, 0, 0.14);
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.qc-fab:active {
+  transform: scale(0.96);
+}
+
+.qc-fab.hidden {
+  display: none;
+}
+
+.qc-fab-ico {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.qc-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: rgba(6, 8, 10, 0.68);
+  backdrop-filter: blur(4px);
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.qc-overlay.active {
+  display: flex;
+}
+
+.qc-drawer {
+  width: 100%;
+  max-width: 520px;
+  max-height: 82vh;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 18px 18px 0 0;
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.55);
+}
+
+.qc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.qc-chat {
+  min-height: 130px;
+  max-height: 36vh;
+  overflow-y: auto;
+}
+
+@media (min-width: 860px) {
+  .qc-fab {
+    right: 26px;
+    bottom: 26px;
+  }
+
+  .qc-overlay {
+    align-items: stretch;
+    justify-content: flex-end;
+  }
+
+  .qc-drawer {
+    max-width: 410px;
+    max-height: 100vh;
+    height: 100%;
+    border-radius: 0;
+    border-right: none;
+    border-top: none;
+    border-bottom: none;
+    padding: 18px;
+  }
+
+  .qc-chat {
+    flex: 1;
+    max-height: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qc-fab {
+    transition: none;
   }
 }

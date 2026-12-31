@@ -8,7 +8,7 @@
     { key: '10K', re: /\b10\s?k(m)?\b/i },
     { key: '15K', re: /\b15\s?k(m)?\b/i },
     { key: '21.1K', re: /\b(half[\s-]?marathon|21\.?1\s?k(m)?|21\s?k(m)?)\b/i },
-    { key: '42.2K', re: /\b(?<!half[\s-])(full\s+)?marathon\b|\b42\.?2\s?k(m)?\b/i },
+    { key: '42.2K', re: /\b(full\s+)?marathon\b|\b42\.?2\s?k(m)?\b/i },
     { key: '50K', re: /\b(50\s?k(m)?|ultra(\s+marathon)?)\b/i }
   ];
 
@@ -22,9 +22,10 @@
 
     for (const dp of DISTANCE_PATTERNS) {
       if (dp.re.test(text)) {
-        // Avoid matching "marathon" inside "half marathon"
-        if (dp.key === '42.2K' && /\bhalf[\s-]?marathon\b/i.test(text) && !/\b(full\s+)?marathon\b/i.test(text.replace(/half[\s-]?marathon/gi, ''))) {
-          continue;
+        // Avoid matching "marathon" inside "half marathon" or "ultra marathon"
+        if (dp.key === '42.2K') {
+          const stripped = text.replace(/\b(half|ultra)[\s-]?marathon\b/gi, '');
+          if (!/\b(full\s+)?marathon\b|\b42\.?2\s?k(m)?\b/i.test(stripped)) continue;
         }
         matched.push(dp.key);
       }

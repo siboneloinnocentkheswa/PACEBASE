@@ -118,13 +118,15 @@
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       const race = new Date(profile.raceDate + 'T00:00:00');
-      const diffWeeks = (race - today) / (1000 * 60 * 60 * 24 * 7);
+      if (!Number.isNaN(race.getTime())) {
+        const diffWeeks = (race - today) / (1000 * 60 * 60 * 24 * 7);
       if (diffWeeks < 0) {
         warnings.push('Selected race date is in the past. Update the date for a forward-looking plan.');
       } else if (diffWeeks < distInfo.minSafeWeeks && profile.planMode !== 'exercise_only') {
         warnings.push(
           `Your ${distInfo.label} is roughly ${Math.max(1, Math.floor(diffWeeks))} week(s) away — shorter than the typical ~${distInfo.minSafeWeeks}-week build-up heuristic. Focus on comfortable arrival and recovery rather than aggressive mileage.`
         );
+        }
       }
     }
 

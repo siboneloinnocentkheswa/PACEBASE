@@ -12,6 +12,7 @@
   let lastRaceFilters = { location: '', country: 'ZA', distance: 'all', dateFrom: '', dateTo: '' };
   let exerciseCategoryFilter = 'all';
   let selectedPeriod = 'month'; // 'week' | 'month' | 'year'
+  let quickCoachOpen = false;
 
   // Exercise player state
   let activeExerciseId = null;
@@ -76,6 +77,7 @@
       b.classList.toggle('active', b.getAttribute('data-nav') === view);
     });
     renderCurrentView();
+    updateQuickCoachFabVisibility();
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
@@ -145,11 +147,15 @@
   // ---------------- ONBOARDING ----------------
   function showOnboarding() {
     document.getElementById('onboardingOverlay').classList.add('active');
+    closeQuickCoach();
+    updateQuickCoachFabVisibility();
     renderOnboarding();
   }
 
+  function showOnboardingHook() { updateQuickCoachFabVisibility(); }
   function hideOnboarding() {
     document.getElementById('onboardingOverlay').classList.remove('active');
+    updateQuickCoachFabVisibility();
   }
 
   function renderOnboarding() {
@@ -923,7 +929,7 @@
                   <div class="small dim">Source: ${esc(ev.sourceType || 'unknown')} • Verified: ${esc(ev.verifiedAt || 'unverified')}</div>
                   ${ev.conflict ? `<div class="badge warn" style="margin-top:4px;">Conflict: ${esc(ev.conflict)}</div>` : ''}
                 </div>
-                <div>${ev.registrationUrl ? `<a class="btn btn-sm btn-primary" href="${esc(ev.registrationUrl)}" target="_blank" rel="noopener noreferrer">Official Link</a>` : `<span class="badge">No verified link</span>`}</div>
+                <div>${ev.registrationUrl && /^https?:\/\//i.test(String(ev.registrationUrl)) ? `<a class="btn btn-sm btn-primary" href="${esc(ev.registrationUrl)}" target="_blank" rel="noopener noreferrer">Official Link</a>` : `<span class="badge">No verified link</span>`}</div>
               </div>
             `).join('')}
           </div>
@@ -1410,15 +1416,157 @@
     };
   }
 
-  // ---------------- COACH CAIRO ----------------
-  function renderCoach() {
-    const el = document.getElementById('view-coach');
+  // ---------------- QUICK COACH + COACH CAIRO ----------------
+  function getCurrentPageContext() {
+    const ex = activeExerciseId && document.getElementById('modalBackdrop').classList.contains('active')
+      ? PaceExercises.getById(activeExerciseId)
+      : null;
+    return {
+      currentView,
+      viewLabel: VIEW_TITLES[currentView] || currentView,
+      selectedPeriod: (currentView === 'home' || currentView === 'activity') ? selectedPeriod : null,
+      activeExerciseName: ex ? ex.name : null
+    };
+  }
+
+  function buildLiveCoachContext() {
     const now = new Date();
     const tz = state.profile.timezone;
     const summary = PaceAnalytics.computeSummary(state.runs, now, tz);
     const periods = PaceAnalytics.computePeriodSummaries(state.runs, now, tz);
     const prs = PaceAnalytics.computePersonalRecords(state.runs);
-    const ctx = PaceCoach.buildAuthorisedContext(state, summary, prs, periods);
+    return PaceCoach.buildAuthorisedContext(state, summary, prs, periods, getCurrentPageContext());
+  }
+
+  function getQuickCoachSuggestions() {
+    if (currentView === 'home' || currentView === 'activity') {
+      return [
+        `How is my running volume this ${selectedPeriod}?`,
+        'Am I pacing consistently across my runs?',
+        'Should I run easy or rest next?'
+      ];
+    }
+    if (currentView === 'training') {
+      return [
+        'Explain my next suggested session',
+        'How should I adjust this week if legs feel heavy?'
+      ];
+    }
+    if (currentView === 'races') {
+      return [
+        'Help me pick a realistic target race distance',
+        'How many weeks do I need to build safely?'
+      ];
+    }
+    return ['How is my training balance looking?', 'Give me a simple recovery check-in tip'];
+  }
+
+  function updateQuickCoachFabVisibility() {
+    const fab = document.getElementById('quickCoachFab');
+    if (!fab) return;
+    const onbActive = document.getElementById('onboardingOverlay').classList.contains('active');
+    const hide = onbActive || currentView === 'coach' || quickCoachOpen || !state.onboarded;
+    fab.classList.toggle('hidden', hide);
+  }
+
+  async function submitCoachMessage(text) {
+    const clean = String(text || '').trim();
+    if (!clean) return;
+    const ctx = buildLiveCoachContext();
+    state.coachHistory.push({ role: 'user', text: clean, ts: new Date().toISOString() });
+    persist();
+    if (currentView === 'coach') renderCoach();
+    if (quickCoachOpen) renderQuickCoach();
+    const res = await PaceCoach.sendMessage(state.settings.backendUrl, clean, ctx, state.coachHistory);
+    if (res.ok) {
+      state.coachHistory.push({ role: 'coach', text: res.reply, ts: new Date().toISOString() });
+      if (res.proposedPlanChange) state.pendingPlanProposal = res.proposedPlanChange;
+    } else {
+      state.coachHistory.push({ role: 'system', text: `${res.code}: ${res.message}`, ts: new Date().toISOString() });
+    }
+    persist();
+    if (currentView === 'coach') renderCoach();
+    if (quickCoachOpen) renderQuickCoach();
+  }
+
+  function openQuickCoach() {
+    if (currentView === 'coach') return;
+    quickCoachOpen = true;
+    document.getElementById('quickCoachOverlay').classList.add('active');
+    updateQuickCoachFabVisibility();
+    renderQuickCoach();
+    const inp = document.getElementById('qcInput');
+    if (inp) inp.focus();
+  }
+
+  function closeQuickCoach() {
+    quickCoachOpen = false;
+    const ov = document.getElementById('quickCoachOverlay');
+    if (ov) ov.classList.remove('active');
+    updateQuickCoachFabVisibility();
+  }
+
+  function renderQuickCoach() {
+    const drawer = document.getElementById('quickCoachDrawer');
+    if (!drawer) return;
+    const ctx = buildLiveCoachContext();
+    const hasBackend = Boolean((state.settings.backendUrl || '').trim());
+    const pc = ctx.pageContext || { viewLabel: 'Home' };
+    const contextLabel = pc.viewLabel + (pc.selectedPeriod ? ` • ${pc.selectedPeriod}` : '') + (pc.activeExerciseName ? ` • ${pc.activeExerciseName}` : '');
+    const suggestions = getQuickCoachSuggestions();
+
+    drawer.innerHTML = `
+      <div class="qc-head">
+        <div>
+          <p class="card-label" style="margin:0;">Quick Coach • K-Intelligence</p>
+          <h2 id="qcTitle" style="margin:2px 0 0;font-size:17px;">Coach Cairo</h2>
+        </div>
+        <div class="row" style="gap:6px;">
+          <button type="button" class="btn btn-sm" id="qcExpand">Full View</button>
+          <button type="button" class="btn btn-sm" id="qcClose" aria-label="Close Quick Coach">Close</button>
+        </div>
+      </div>
+      <div class="row-between" style="gap:6px;flex-wrap:wrap;">
+        <span class="badge info">Viewing: ${esc(contextLabel)}</span>
+        <span class="badge ${hasBackend ? 'ok' : 'warn'}">${hasBackend ? 'API Ready' : 'Local Mode'}</span>
+      </div>
+      <div class="small dim">${ctx.runHistoryAccess === 'disabled_by_user'
+        ? 'Privacy active: Run history &amp; Week/Month/Year totals are NOT shared.'
+        : 'Authorised context includes your active screen &amp; Week/Month/Year totals.'}</div>
+      <div class="qc-chips">
+        ${suggestions.map((q) => `<button type="button" class="chip" data-qc-prompt="${esc(q)}">${esc(q)}</button>`).join('')}
+      </div>
+      <div class="chat-log qc-chat" id="qcChatLog">
+        ${state.coachHistory.length === 0
+          ? `<div class="bubble system">Ask Coach Cairo without leaving ${esc(pc.viewLabel)}. ${hasBackend ? '' : '(Live AI requires connecting pacebase-api in Settings.)'}</div>`
+          : state.coachHistory.slice(-10).map((m) => `<div class="bubble ${esc(m.role)}">${esc(m.text)}</div>`).join('')}
+      </div>
+      <form id="qcForm" class="row" style="flex-wrap:nowrap;gap:6px;">
+        <input id="qcInput" type="text" placeholder="Ask about this page or your training..." autocomplete="off" />
+        <button type="submit" class="btn btn-primary" style="flex-shrink:0;">Send</button>
+      </form>
+    `;
+
+    const log = document.getElementById('qcChatLog');
+    if (log) log.scrollTop = log.scrollHeight;
+    document.getElementById('qcClose').onclick = closeQuickCoach;
+    document.getElementById('qcExpand').onclick = () => { closeQuickCoach(); navigate('coach'); };
+    drawer.querySelectorAll('[data-qc-prompt]').forEach((b) => {
+      b.onclick = () => submitCoachMessage(b.getAttribute('data-qc-prompt'));
+    });
+    document.getElementById('qcForm').onsubmit = (e) => {
+      e.preventDefault();
+      const input = document.getElementById('qcInput');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      submitCoachMessage(text);
+    };
+  }
+
+  function renderCoach() {
+    const el = document.getElementById('view-coach');
+    const ctx = buildLiveCoachContext();
     const hasBackend = Boolean((state.settings.backendUrl || '').trim());
 
     el.innerHTML = `
@@ -1452,22 +1600,13 @@
 
     const log = document.getElementById('chatLog');
     log.scrollTop = log.scrollHeight;
-    document.getElementById('coachForm').onsubmit = async (e) => {
+    document.getElementById('coachForm').onsubmit = (e) => {
       e.preventDefault();
       const input = document.getElementById('coachInput');
       const text = input.value.trim();
       if (!text) return;
       input.value = '';
-      state.coachHistory.push({ role: 'user', text, ts: new Date().toISOString() });
-      persist(); renderCoach();
-      const res = await PaceCoach.sendMessage(state.settings.backendUrl, text, ctx, state.coachHistory);
-      if (res.ok) {
-        state.coachHistory.push({ role: 'coach', text: res.reply, ts: new Date().toISOString() });
-        if (res.proposedPlanChange) state.pendingPlanProposal = res.proposedPlanChange;
-      } else {
-        state.coachHistory.push({ role: 'system', text: `${res.code}: ${res.message}`, ts: new Date().toISOString() });
-      }
-      persist(); renderCoach();
+      submitCoachMessage(text);
     };
   }
 
@@ -1600,10 +1739,13 @@
     updateStatusPills();
     document.querySelectorAll('[data-nav]').forEach((btn) => { btn.onclick = () => navigate(btn.getAttribute('data-nav')); });
     document.getElementById('modalBackdrop').onclick = (e) => { if (e.target.id === 'modalBackdrop') closeModal(); };
+    document.getElementById('quickCoachFab').onclick = openQuickCoach;
+    document.getElementById('quickCoachOverlay').onclick = (e) => { if (e.target.id === 'quickCoachOverlay') closeQuickCoach(); };
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && quickCoachOpen) closeQuickCoach(); });
     window.addEventListener('online', updateStatusPills);
     window.addEventListener('offline', updateStatusPills);
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./service-worker.js').catch(() => {});
-    if (!state.onboarded || !state.profile.name) showOnboarding(); else renderHome();
+    if (!state.onboarded || !state.profile.name) showOnboarding(); else { renderHome(); updateQuickCoachFabVisibility(); }
   }
 
   init();

@@ -96,6 +96,12 @@
     if (!merged.profile.timezone) {
       merged.profile.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
     }
+    if (merged.settings.units !== 'km' && merged.settings.units !== 'mi') {
+      merged.settings.units = 'km';
+    }
+    if (!merged.settings.accentColor || !/^#[0-9a-f]{6}$/i.test(merged.settings.accentColor)) {
+      merged.settings.accentColor = '#c6ff00';
+    }
     return merged;
   }
 
@@ -156,7 +162,7 @@
       return { ok: false, error: 'Backup runs list is corrupted.' };
     }
     const cleanRuns = (parsed.data.runs || []).filter(
-      (r) => r && typeof r.distanceKm === 'number' && r.distanceKm > 0 && typeof r.durationSec === 'number' && r.durationSec > 0
+      (r) => r && Number.isFinite(r.distanceKm) && r.distanceKm > 0 && Number.isFinite(r.durationSec) && r.durationSec > 0 && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date || ''))
     );
     const state = migrate({ ...parsed.data, runs: cleanRuns });
     return {

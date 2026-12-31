@@ -1,5 +1,5 @@
 /* PACEBASE V1.4 — Safe App-Shell Service Worker (excludes heavy video assets) */
-const CACHE_NAME = 'pacebase-shell-v1.4.0';
+const CACHE_NAME = 'pacebase-shell-v1.4.2';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -51,6 +51,6 @@ self.addEventListener('fetch', (event) => {
         caches.open(CACHE_NAME).then((c) => c.put(req, copy));
       }
       return res;
-    }))
+    }).catch(() => new Response('', { status: 504, statusText: 'Offline' })))
   );
 });
